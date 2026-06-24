@@ -1,0 +1,1284 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="theme-color" content="#0C1419">
+<title>NEXARCH MOM — Manufacturing Operations Console</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&family=Inter:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+/* ============================================================
+   NEXARCH MOM — design tokens
+   Control-room substrate, signal colors mapped to alarm states,
+   electric-violet reserved for the intelligence layer.
+   ============================================================ */
+:root{
+  --bg:#0C1419; --bg-2:#0F1A21; --panel:#13212B; --panel-2:#16272F;
+  --line:#1E3540; --line-2:#274350;
+  --ink:#D6E4EC; --ink-dim:#9DB4C0; --muted:#6E8A98;
+  --run:#2DE2A8; --run-dim:#1B8C68;
+  --warn:#F5A524; --alarm:#FF5A5A; --idle:#5B7686;
+  --ai:#8B7DFF; --ai-dim:#5E54B5;
+  --field:#37C9E8;
+  --r:10px; --r-lg:14px;
+  --shadow:0 1px 0 rgba(255,255,255,.03) inset, 0 8px 30px rgba(0,0,0,.45);
+  --mono:'IBM Plex Mono',ui-monospace,monospace;
+  --disp:'Space Grotesk',system-ui,sans-serif;
+  --body:'Inter',system-ui,sans-serif;
+}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%}
+body{
+  background:
+    radial-gradient(1200px 600px at 80% -10%, rgba(45,226,168,.06), transparent 60%),
+    radial-gradient(900px 500px at -10% 110%, rgba(139,125,255,.07), transparent 60%),
+    var(--bg);
+  color:var(--ink); font-family:var(--body); font-size:14px; line-height:1.45;
+  -webkit-font-smoothing:antialiased; overflow:hidden;
+}
+button{font-family:inherit;color:inherit;cursor:pointer}
+::-webkit-scrollbar{width:9px;height:9px}
+::-webkit-scrollbar-thumb{background:var(--line-2);border-radius:8px}
+::-webkit-scrollbar-track{background:transparent}
+.mono{font-family:var(--mono);font-variant-numeric:tabular-nums}
+.disp{font-family:var(--disp)}
+
+/* ---------- app shell ---------- */
+#app{display:grid;grid-template-columns:auto 1fr auto;grid-template-rows:auto 1fr;height:100vh;height:100dvh}
+header.topbar{grid-column:1/-1;display:flex;align-items:center;gap:14px;padding:9px 14px;
+  background:linear-gradient(180deg,var(--bg-2),rgba(15,26,33,.6));border-bottom:1px solid var(--line);
+  position:relative;z-index:30}
+.brand{display:flex;align-items:center;gap:10px;min-width:0}
+.brand .logo{width:30px;height:30px;border-radius:8px;flex:0 0 auto;
+  background:conic-gradient(from 200deg,var(--run),var(--field),var(--ai),var(--run));
+  display:grid;place-items:center;font-family:var(--disp);font-weight:700;color:#04110d;font-size:15px;
+  box-shadow:0 0 0 1px rgba(45,226,168,.3), 0 0 24px rgba(45,226,168,.25)}
+.brand .bt{font-family:var(--disp);font-weight:700;letter-spacing:.5px;font-size:15px;white-space:nowrap}
+.brand .bt small{display:block;font-family:var(--body);font-weight:500;font-size:10px;color:var(--muted);letter-spacing:1.5px}
+.topstats{display:flex;gap:8px;margin-left:auto;align-items:center;flex-wrap:wrap;justify-content:flex-end}
+.pill{display:flex;align-items:center;gap:7px;padding:5px 11px;border:1px solid var(--line);border-radius:99px;
+  background:var(--panel);font-size:12px;white-space:nowrap}
+.pill b{font-family:var(--mono);font-weight:600}
+.dot{width:8px;height:8px;border-radius:50%;flex:0 0 auto}
+.dot.run{background:var(--run);box-shadow:0 0 8px var(--run)}
+.dot.warn{background:var(--warn);box-shadow:0 0 8px var(--warn)}
+.dot.alarm{background:var(--alarm);box-shadow:0 0 9px var(--alarm);animation:bl 1s steps(2,end) infinite}
+.dot.idle{background:var(--idle)}
+@keyframes bl{50%{opacity:.25}}
+.clock{font-family:var(--mono);font-size:12px;color:var(--ink-dim);letter-spacing:.5px}
+.iconbtn{width:34px;height:34px;border-radius:9px;border:1px solid var(--line);background:var(--panel);
+  display:grid;place-items:center;font-size:16px}
+.iconbtn:hover{border-color:var(--line-2);background:var(--panel-2)}
+
+/* ---------- ISA-95 level rail (the signature spine) ---------- */
+aside.rail{width:228px;background:linear-gradient(180deg,var(--bg-2),var(--bg));border-right:1px solid var(--line);
+  display:flex;flex-direction:column;overflow:hidden;z-index:20}
+.rail-h{padding:12px 14px 8px;font-family:var(--disp);font-size:11px;letter-spacing:2px;color:var(--muted);text-transform:uppercase}
+.rail-h span{color:var(--field)}
+.levels{flex:1;overflow:auto;padding:4px 10px 10px}
+.lvl{position:relative;border:1px solid var(--line);border-radius:var(--r);margin-bottom:7px;overflow:hidden;
+  background:var(--panel);transition:.18s;cursor:pointer}
+.lvl:hover{border-color:var(--line-2)}
+.lvl.active{border-color:var(--run);box-shadow:0 0 0 1px var(--run-dim) inset, 0 6px 18px rgba(0,0,0,.4)}
+.lvl-body{padding:9px 11px;position:relative;z-index:2}
+.lvl-top{display:flex;align-items:center;gap:8px}
+.lvl-num{font-family:var(--disp);font-weight:700;font-size:18px;line-height:1;width:30px}
+.lvl-name{font-family:var(--disp);font-weight:600;font-size:12.5px;letter-spacing:.3px}
+.lvl-sub{font-size:10px;color:var(--muted);margin-top:1px}
+.lvl-metric{margin-top:7px;display:flex;align-items:baseline;gap:6px}
+.lvl-metric b{font-family:var(--mono);font-size:15px}
+.lvl-metric s{text-decoration:none;font-size:10px;color:var(--muted)}
+.lvl-chips{display:flex;gap:4px;margin-top:6px;flex-wrap:wrap}
+.chip{font-size:9.5px;padding:2px 6px;border-radius:5px;background:var(--bg);border:1px solid var(--line);color:var(--ink-dim)}
+/* data-flow animation: field data rising up the stack */
+.flow{position:absolute;inset:0;z-index:1;pointer-events:none;opacity:.5}
+.flow i{position:absolute;width:2px;height:10px;border-radius:2px;background:linear-gradient(var(--field),transparent);
+  left:var(--x);bottom:-12px;animation:rise var(--d) linear infinite;animation-delay:var(--dl)}
+@keyframes rise{to{transform:translateY(-160px);opacity:0}}
+.rail-f{padding:10px;border-top:1px solid var(--line)}
+.gw{display:flex;align-items:center;gap:8px;font-size:11px;color:var(--ink-dim);
+  padding:8px 10px;border:1px dashed var(--line-2);border-radius:8px;background:rgba(55,201,232,.04)}
+
+/* ---------- main workspace ---------- */
+main{overflow:auto;padding:14px;display:flex;flex-direction:column;gap:14px;position:relative;z-index:10}
+.tabs{display:flex;gap:4px;flex-wrap:wrap}
+.tab{padding:7px 14px;border-radius:9px;border:1px solid transparent;background:transparent;color:var(--ink-dim);
+  font-family:var(--disp);font-weight:500;font-size:13px;display:flex;align-items:center;gap:7px}
+.tab:hover{color:var(--ink);background:var(--panel)}
+.tab.active{color:var(--ink);background:var(--panel);border-color:var(--line-2);box-shadow:var(--shadow)}
+.tab .tn{font-family:var(--mono);font-size:10px;color:var(--field);opacity:.8}
+.view{display:none;flex-direction:column;gap:14px;animation:fade .25s}
+.view.active{display:flex}
+@keyframes fade{from{opacity:0;transform:translateY(6px)}}
+
+.grid{display:grid;gap:14px}
+.g4{grid-template-columns:repeat(4,1fr)}
+.g3{grid-template-columns:repeat(3,1fr)}
+.g2{grid-template-columns:repeat(2,1fr)}
+.card{background:linear-gradient(180deg,var(--panel),var(--bg-2));border:1px solid var(--line);
+  border-radius:var(--r-lg);padding:14px;box-shadow:var(--shadow);position:relative;min-width:0}
+.card h3{margin:0 0 2px;font-family:var(--disp);font-size:12px;letter-spacing:1px;text-transform:uppercase;color:var(--muted);font-weight:600;display:flex;align-items:center;gap:8px}
+.card .sub{font-size:10.5px;color:var(--muted)}
+.kpi .v{font-family:var(--disp);font-weight:700;font-size:30px;line-height:1;margin-top:8px}
+.kpi .v small{font-size:14px;color:var(--ink-dim);font-weight:500}
+.kpi .d{font-size:11px;margin-top:6px;font-family:var(--mono)}
+.up{color:var(--run)} .down{color:var(--alarm)} .flat{color:var(--muted)}
+.bar-mini{height:5px;border-radius:4px;background:var(--line);margin-top:9px;overflow:hidden}
+.bar-mini i{display:block;height:100%;border-radius:4px}
+canvas{display:block;width:100%}
+.legend{display:flex;gap:12px;flex-wrap:wrap;font-size:11px;color:var(--ink-dim);margin-top:8px}
+.legend i{display:inline-block;width:9px;height:9px;border-radius:2px;margin-right:5px;vertical-align:0}
+
+table{width:100%;border-collapse:collapse;font-size:12.5px}
+th{text-align:left;font-family:var(--disp);font-weight:600;font-size:10.5px;letter-spacing:.8px;text-transform:uppercase;color:var(--muted);padding:7px 8px;border-bottom:1px solid var(--line)}
+td{padding:8px;border-bottom:1px solid var(--line);font-family:var(--mono)}
+tr:hover td{background:rgba(255,255,255,.015)}
+.tag{display:inline-flex;align-items:center;gap:5px;padding:2px 8px;border-radius:6px;font-size:11px;font-family:var(--body);font-weight:500}
+.t-run{background:rgba(45,226,168,.13);color:var(--run)}
+.t-warn{background:rgba(245,165,36,.14);color:var(--warn)}
+.t-alarm{background:rgba(255,90,90,.14);color:var(--alarm)}
+.t-idle{background:rgba(91,118,134,.18);color:var(--ink-dim)}
+.t-ai{background:rgba(139,125,255,.15);color:var(--ai)}
+
+.btn{padding:8px 14px;border-radius:9px;border:1px solid var(--line-2);background:var(--panel);color:var(--ink);font-weight:500;font-size:12.5px;display:inline-flex;align-items:center;gap:7px}
+.btn:hover{border-color:var(--run-dim);background:var(--panel-2)}
+.btn.primary{background:linear-gradient(180deg,var(--run-dim),#15694f);border-color:var(--run-dim);color:#eafff7;font-weight:600}
+.btn.primary:hover{box-shadow:0 0 18px rgba(45,226,168,.3)}
+.btn.ai{background:linear-gradient(180deg,var(--ai-dim),#473fa0);border-color:var(--ai-dim);color:#f1efff}
+.row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+.spacer{flex:1}
+input,select,textarea{font-family:var(--body);font-size:13px;color:var(--ink);background:var(--bg);
+  border:1px solid var(--line);border-radius:8px;padding:8px 10px;width:100%}
+input:focus,select,textarea:focus,select:focus{outline:none;border-color:var(--run-dim)}
+label.f{display:block;font-size:11px;color:var(--muted);margin:0 0 4px;font-weight:500}
+.field{margin-bottom:10px}
+
+/* connector cards */
+.conn{display:flex;align-items:center;gap:11px;padding:11px;border:1px solid var(--line);border-radius:var(--r);background:var(--panel);margin-bottom:8px}
+.conn .ic{width:38px;height:38px;border-radius:9px;display:grid;place-items:center;font-family:var(--disp);font-weight:700;font-size:12px;flex:0 0 auto}
+.conn .meta{flex:1;min-width:0}
+.conn .meta b{font-family:var(--disp);font-size:13px}
+.conn .meta div{font-size:11px;color:var(--muted)}
+.lvlbadge{font-family:var(--mono);font-size:10px;padding:2px 6px;border-radius:5px;border:1px solid var(--line-2);color:var(--ink-dim)}
+
+/* AI dock */
+aside.copilot{width:340px;background:linear-gradient(180deg,var(--bg-2),var(--bg));border-left:1px solid var(--line);
+  display:flex;flex-direction:column;z-index:20}
+.cop-h{padding:12px 14px;border-bottom:1px solid var(--line);display:flex;align-items:center;gap:10px}
+.cop-av{width:32px;height:32px;border-radius:9px;background:linear-gradient(135deg,var(--ai),var(--ai-dim));
+  display:grid;place-items:center;font-family:var(--disp);font-weight:700;color:#0b0820;box-shadow:0 0 18px rgba(139,125,255,.35)}
+.cop-h b{font-family:var(--disp);font-size:13px}
+.cop-h .st{font-size:10px;color:var(--ai)}
+.chat{flex:1;overflow:auto;padding:14px;display:flex;flex-direction:column;gap:11px}
+.msg{max-width:90%;padding:10px 12px;border-radius:12px;font-size:13px;line-height:1.5;white-space:pre-wrap}
+.msg.bot{background:var(--panel);border:1px solid var(--line);border-top-left-radius:4px;align-self:flex-start}
+.msg.usr{background:linear-gradient(135deg,var(--ai-dim),#3e3690);border-top-right-radius:4px;align-self:flex-end;color:#f3f1ff}
+.msg.bot b{color:var(--ai)}
+.quick{display:flex;gap:6px;flex-wrap:wrap;padding:0 14px 8px}
+.quick button{font-size:11px;padding:5px 9px;border-radius:8px;border:1px solid var(--line-2);background:var(--panel);color:var(--ink-dim)}
+.quick button:hover{color:var(--ink);border-color:var(--ai-dim)}
+.cop-in{padding:10px;border-top:1px solid var(--line);display:flex;gap:8px}
+.cop-in input{flex:1}
+.cop-send{width:40px;border-radius:9px;border:none;background:linear-gradient(135deg,var(--ai),var(--ai-dim));color:#fff;font-size:16px;flex:0 0 auto}
+.typing{display:flex;gap:4px;padding:6px 2px}
+.typing i{width:6px;height:6px;border-radius:50%;background:var(--ai);animation:tp 1.2s infinite}
+.typing i:nth-child(2){animation-delay:.2s}.typing i:nth-child(3){animation-delay:.4s}
+@keyframes tp{0%,60%,100%{opacity:.25;transform:translateY(0)}30%{opacity:1;transform:translateY(-4px)}}
+
+/* modal */
+.modal-bg{position:fixed;inset:0;background:rgba(4,9,12,.72);backdrop-filter:blur(4px);z-index:100;display:none;place-items:center;padding:18px}
+.modal-bg.show{display:grid}
+.modal{background:linear-gradient(180deg,var(--panel),var(--bg-2));border:1px solid var(--line-2);border-radius:16px;max-width:560px;width:100%;max-height:88vh;overflow:auto;box-shadow:0 30px 80px rgba(0,0,0,.6)}
+.modal-h{padding:16px 18px;border-bottom:1px solid var(--line);display:flex;align-items:center;gap:10px}
+.modal-h b{font-family:var(--disp);font-size:15px;flex:1}
+.modal-b{padding:18px}
+.modal-f{padding:14px 18px;border-top:1px solid var(--line);display:flex;gap:10px;justify-content:flex-end}
+
+.toast{position:fixed;bottom:18px;left:50%;transform:translateX(-50%) translateY(20px);opacity:0;
+  background:var(--panel);border:1px solid var(--run-dim);border-radius:10px;padding:11px 16px;font-size:13px;z-index:200;
+  transition:.3s;box-shadow:0 12px 40px rgba(0,0,0,.5)}
+.toast.show{opacity:1;transform:translateX(-50%) translateY(0)}
+
+.banner{font-size:11.5px;color:var(--ink-dim);background:rgba(55,201,232,.06);border:1px solid var(--line);
+  border-radius:10px;padding:10px 13px;display:flex;gap:9px;align-items:flex-start}
+.banner b{color:var(--field)}
+
+/* mobile */
+.mtoggle{display:none}
+@media(max-width:1100px){
+  aside.copilot{position:fixed;right:0;top:0;bottom:0;transform:translateX(100%);transition:.3s;box-shadow:-20px 0 60px rgba(0,0,0,.5)}
+  aside.copilot.open{transform:translateX(0)}
+  #app{grid-template-columns:auto 1fr}
+}
+@media(max-width:820px){
+  .g4{grid-template-columns:repeat(2,1fr)} .g3{grid-template-columns:1fr} .g2{grid-template-columns:1fr}
+  aside.rail{position:fixed;left:0;top:0;bottom:0;transform:translateX(-100%);transition:.3s;z-index:40;box-shadow:20px 0 60px rgba(0,0,0,.5)}
+  aside.rail.open{transform:translateX(0)}
+  #app{grid-template-columns:1fr}
+  .mtoggle{display:grid}
+  .topstats .pill.hide-m{display:none}
+}
+@media print{
+  aside,header,.tabs,.copilot,.mtoggle{display:none!important}
+  body,main{overflow:visible;height:auto}
+  .card{break-inside:avoid}
+}
+.fc{display:flex;align-items:center;justify-content:center;height:100%}
+</style>
+</head>
+<body>
+<div id="app">
+  <!-- ===== top bar ===== -->
+  <header class="topbar">
+    <button class="iconbtn mtoggle" onclick="toggleRail()" aria-label="Levels">☰</button>
+    <div class="brand">
+      <div class="logo">N</div>
+      <div class="bt">NEXARCH MOM<small>MANUFACTURING OPERATIONS</small></div>
+    </div>
+    <div class="topstats">
+      <div class="pill hide-m"><span class="clock" id="clock">--:--:--</span></div>
+      <div class="pill"><span class="dot run" id="connDot"></span><span id="connMode">Demo</span></div>
+      <div class="pill hide-m">OEE <b id="oeePill">--%</b></div>
+      <div class="pill"><span class="dot alarm" id="alarmDot"></span><b id="alarmCount">0</b> active</div>
+      <button class="iconbtn" onclick="toggleCopilot()" title="Cyra copilot" style="background:linear-gradient(135deg,var(--ai),var(--ai-dim));border:none;color:#fff">✦</button>
+    </div>
+  </header>
+
+  <!-- ===== ISA-95 level rail ===== -->
+  <aside class="rail" id="rail">
+    <div class="rail-h">ISA‑95 <span>/ Purdue Stack</span></div>
+    <div class="levels" id="levels"></div>
+    <div class="rail-f">
+      <div class="gw"><span class="dot run"></span><div><b style="color:var(--field)">Edge Gateway</b><br>Level 2→0 bridge · <span id="gwTags">0</span> tags</div></div>
+    </div>
+  </aside>
+
+  <!-- ===== main ===== -->
+  <main>
+    <div class="tabs" id="tabs">
+      <button class="tab active" data-v="overview"><span class="tn">L4·3</span> Overview</button>
+      <button class="tab" data-v="ops"><span class="tn">L3</span> Operations</button>
+      <button class="tab" data-v="schedule"><span class="tn">PLAN</span> Schedule</button>
+      <button class="tab" data-v="logbook"><span class="tn">eLOG</span> Logbook</button>
+      <button class="tab" data-v="connectors"><span class="tn">L2·1·0</span> Connectors</button>
+      <button class="tab" data-v="intel"><span class="tn">ML</span> Intelligence</button>
+      <button class="tab" data-v="reports"><span class="tn">BI</span> Reports</button>
+      <button class="tab" data-v="config"><span class="tn">CFG</span> Configure</button>
+    </div>
+
+    <!-- OVERVIEW -->
+    <section class="view active" id="v-overview">
+      <div class="grid g4" id="kpis"></div>
+      <div class="grid g3">
+        <div class="card" style="grid-column:span 2"><h3>OEE Trend — last 24 shifts <span class="sub" style="margin-left:auto">A × P × Q</span></h3><canvas id="cOee" height="180"></canvas>
+          <div class="legend"><span><i style="background:var(--run)"></i>OEE</span><span><i style="background:var(--field)"></i>Availability</span><span><i style="background:var(--ai)"></i>Performance</span><span><i style="background:var(--warn)"></i>Quality</span></div>
+        </div>
+        <div class="card"><h3>OEE composition</h3><canvas id="cDonut" height="180"></canvas><div id="donutLeg" class="legend"></div></div>
+      </div>
+      <div class="grid g2">
+        <div class="card"><h3>Production vs target — by line</h3><canvas id="cProd" height="170"></canvas></div>
+        <div class="card"><h3>Downtime Pareto <span class="sub" style="margin-left:auto">top loss reasons</span></h3><canvas id="cPareto" height="170"></canvas></div>
+      </div>
+      <div class="card"><h3>Live asset status <span class="sub" style="margin-left:auto" id="assetStamp"></span></h3>
+        <div style="overflow:auto"><table id="assetTbl"></table></div>
+      </div>
+    </section>
+
+    <!-- OPERATIONS -->
+    <section class="view" id="v-ops">
+      <div class="banner">⚙ <div><b>Level 3 — Manufacturing Operations.</b> Work orders, batches, and live unit telemetry. In demo mode this is driven by the simulation engine; connect Google Sheets or the edge gateway in <b>Configure</b> to stream real data.</div></div>
+      <div class="grid g3" id="opsKpi"></div>
+      <div class="grid g2">
+        <div class="card"><h3>Active work orders</h3><div style="overflow:auto"><table id="woTbl"></table></div>
+          <div class="row" style="margin-top:10px"><button class="btn primary" onclick="newWO()">+ New work order</button><button class="btn" onclick="advanceWO()">Advance shift</button></div>
+        </div>
+        <div class="card"><h3>Unit telemetry — <span id="telUnitName" style="color:var(--field)"></span></h3>
+          <div class="field"><select id="telUnit" onchange="drawTel()"></select></div>
+          <canvas id="cTel" height="150"></canvas>
+          <div class="legend"><span><i style="background:var(--field)"></i>Vibration mm/s</span><span><i style="background:var(--warn)"></i>Bearing °C</span><span><i style="background:var(--run)"></i>Load %</span></div>
+        </div>
+      </div>
+      <div class="card"><h3>Controller command — write‑back (L3 → L2 → L1) <span class="t-ai tag" style="margin-left:auto">OPC‑UA</span></h3>
+        <div class="banner" style="margin-bottom:10px;border-color:var(--ai-dim);background:rgba(139,125,255,.06)">⬇ <div>Setpoints written here queue to the <b>Commands</b> sheet. The edge gateway polls them, writes down to the PLC/SCADA over OPC‑UA, and acknowledges back — closing the loop top‑to‑bottom.</div></div>
+        <div class="row">
+          <div class="field" style="flex:1;min-width:120px;margin:0"><label class="f">Work‑centre</label><select id="cmdUnit"></select></div>
+          <div class="field" style="flex:1;min-width:130px;margin:0"><label class="f">Setpoint</label><select id="cmdTag"><option value="speed_sp">Speed setpoint (%)</option><option value="feed_sp">Feed setpoint (t/h)</option><option value="load_sp">Load setpoint (%)</option><option value="mode">Mode (run/idle)</option></select></div>
+          <div class="field" style="width:110px;margin:0"><label class="f">Value</label><input id="cmdVal" value="85"></div>
+          <div style="align-self:flex-end"><button class="btn ai" onclick="sendCommand()">⬇ Write setpoint</button></div>
+        </div>
+        <div id="cmdLog" style="margin-top:10px"></div>
+      </div>
+    </section>
+
+    <!-- CONNECTORS -->
+    <section class="view" id="v-connectors">
+      <div class="banner">🔌 <div><b>Why a gateway?</b> Browsers can't open raw Modbus/OPC‑UA/S7/serial sockets. Field levels publish through the <b>Edge Gateway</b> (Node‑RED / Python) into Google Sheets, REST, or <b>MQTT‑over‑WebSocket</b> — the last of which this app can subscribe to live, right here.</div></div>
+      <div class="row"><button class="btn primary" onclick="openConn()">+ Add connector</button>
+        <button class="btn" onclick="testAll()">Test all</button>
+        <div class="spacer"></div>
+        <select id="lvlFilter" style="width:auto" onchange="renderConnectors()">
+          <option value="">All levels</option><option>Level 4</option><option>Level 3</option><option>Level 2</option><option>Level 1</option><option>Level 0</option>
+        </select>
+      </div>
+      <div class="grid g2" id="connList"></div>
+    </section>
+
+    <!-- INTELLIGENCE -->
+    <section class="view" id="v-intel">
+      <div class="banner" style="border-color:var(--ai-dim);background:rgba(139,125,255,.06)">✦ <div><b style="color:var(--ai)">Edge ML — runs in your browser.</b> Forecasting (Holt linear trend), anomaly detection (EWMA z‑score), predictive maintenance (vibration‑trend health index → RUL), and SPC quality control. No data leaves the device unless you wire a model endpoint.</div></div>
+      <div class="grid g2">
+        <div class="card"><h3>OEE forecast — next 7 shifts <span class="t-ai tag" style="margin-left:auto">Holt</span></h3><canvas id="cFore" height="170"></canvas>
+          <div id="foreNote" class="sub" style="margin-top:8px"></div></div>
+        <div class="card"><h3>SPC — quality control chart <span class="sub" style="margin-left:auto">scrap rate σ</span></h3><canvas id="cSpc" height="170"></canvas><div id="spcNote" class="sub" style="margin-top:8px"></div></div>
+      </div>
+      <div class="card"><h3>Predictive maintenance — asset health & RUL <span class="t-ai tag" style="margin-left:auto">vibration trend model</span></h3>
+        <div style="overflow:auto"><table id="pdmTbl"></table></div></div>
+      <div class="card"><h3>Anomaly detection <span class="sub" style="margin-left:auto">EWMA · |z| > 3</span></h3>
+        <div id="anomList"></div></div>
+    </section>
+
+    <!-- REPORTS -->
+    <section class="view" id="v-reports">
+      <div class="row"><div class="field" style="margin:0"><label class="f">Report</label>
+        <select id="repType"><option value="shift">Shift summary</option><option value="oee">OEE & losses</option><option value="quality">Quality & SPC</option><option value="pdm">Maintenance outlook</option></select></div>
+        <div style="align-self:flex-end" class="row"><button class="btn primary" onclick="buildReport()">Generate</button>
+        <button class="btn" onclick="exportCSV()">Export CSV</button><button class="btn" onclick="window.print()">Print / PDF</button></div></div>
+      <div class="card" id="reportOut"><div class="fc" style="color:var(--muted);height:160px">Generate a report to view it here.</div></div>
+    </section>
+
+    <!-- SCHEDULE -->
+    <section class="view" id="v-schedule">
+      <div class="banner">📅 <div><b>Planning &amp; Scheduling (L4 → L3).</b> Finite schedule of work orders across work‑centres over a 48‑hour horizon. Sequence by earliest due date, respect changeovers, and overlay maintenance windows pulled from the predictive model.</div></div>
+      <div class="grid g4" id="schKpi"></div>
+      <div class="card"><h3>Production schedule — 48 h horizon <span class="sub" style="margin-left:auto" id="schStamp"></span></h3>
+        <div class="row" style="margin-bottom:10px">
+          <button class="btn primary" onclick="newJob()">+ Schedule job</button>
+          <button class="btn" onclick="sequence('edd')">Auto‑sequence (EDD)</button>
+          <button class="btn" onclick="sequence('changeover')">Minimise changeovers</button>
+          <button class="btn" onclick="addMaintWindow()">+ Maintenance window</button>
+          <button class="btn ai" onclick="commitSchedule()">⬇ Commit to controllers</button>
+          <span class="sub" style="margin-left:auto;align-self:center">↔ drag to reschedule · drag right edge to resize</span>
+        </div>
+        <div style="overflow:auto"><canvas id="cGantt" height="260"></canvas></div>
+        <div class="legend">
+          <span><i style="background:var(--run)"></i>Running</span>
+          <span><i style="background:var(--field)"></i>Planned</span>
+          <span><i style="background:var(--run-dim)"></i>Done</span>
+          <span><i style="background:var(--alarm)"></i>Late / Maintenance</span>
+          <span><i style="background:var(--warn)"></i>Changeover</span>
+          <span><i style="background:var(--ai)"></i>Now</span>
+        </div>
+      </div>
+      <div class="grid g2">
+        <div class="card"><h3>Line / work‑centre utilization <span class="sub" style="margin-left:auto">over horizon</span></h3><div id="utilBars"></div></div>
+        <div class="card"><h3>Scheduled jobs</h3><div style="overflow:auto"><table id="jobTbl"></table></div></div>
+      </div>
+    </section>
+
+    <!-- LOGBOOK -->
+    <section class="view" id="v-logbook">
+      <div class="banner">📓 <div><b>Electronic shift logbook (L3).</b> Capture production events, stoppages, maintenance, quality and safety notes. Flag an entry as <b>open</b> to carry it into the next shift handover.</div></div>
+      <div class="grid g4" id="logKpi"></div>
+      <div class="grid g2">
+        <div class="card"><h3>New entry <span class="sub" style="margin-left:auto" id="logShift"></span></h3>
+          <div class="row" style="gap:8px">
+            <div class="field" style="flex:1;min-width:120px;margin:0"><label class="f">Category</label>
+              <select id="logCat"><option value="production">Production</option><option value="downtime">Downtime</option><option value="maintenance">Maintenance</option><option value="quality">Quality</option><option value="safety">Safety</option><option value="handover">Handover</option></select></div>
+            <div class="field" style="flex:1;min-width:120px;margin:0"><label class="f">Unit</label><select id="logUnit"></select></div>
+            <div class="field" style="width:110px;margin:0"><label class="f">Severity</label><select id="logSev"><option value="info">Info</option><option value="warn">Warning</option><option value="alarm">Critical</option></select></div>
+          </div>
+          <div class="field" style="margin-top:10px"><label class="f">Note</label><textarea id="logText" rows="2" placeholder="What happened, what action was taken…"></textarea></div>
+          <div class="row"><label style="display:flex;align-items:center;gap:7px;font-size:12px;color:var(--ink-dim)"><input type="checkbox" id="logOpen" style="width:auto"> Open item (carry to handover)</label>
+            <input id="logAuthor" placeholder="Your name" style="width:140px">
+            <div class="spacer"></div><button class="btn primary" onclick="addLogEntry()">Add entry</button></div>
+        </div>
+        <div class="card"><h3>Shift handover — open items <span class="sub" style="margin-left:auto" id="openCount"></span></h3>
+          <div id="handover"></div>
+          <button class="btn" style="margin-top:10px" onclick="generateHandover()">Generate handover summary</button>
+        </div>
+      </div>
+      <div class="card"><h3>Logbook</h3>
+        <div class="row" style="margin-bottom:10px">
+          <select id="logFShift" style="width:auto" onchange="renderLogList()"><option value="">All shifts</option><option>A</option><option>B</option><option>C</option></select>
+          <select id="logFCat" style="width:auto" onchange="renderLogList()"><option value="">All categories</option><option value="production">Production</option><option value="downtime">Downtime</option><option value="maintenance">Maintenance</option><option value="quality">Quality</option><option value="safety">Safety</option><option value="handover">Handover</option></select>
+          <input id="logSearch" placeholder="Search notes…" oninput="renderLogList()" style="flex:1;min-width:140px">
+        </div>
+        <div id="logList"></div>
+      </div>
+    </section>
+
+    <!-- CONFIG -->
+    <section class="view" id="v-config">
+      <div class="grid g2">
+        <div class="card"><h3>Data backend</h3>
+          <div class="field"><label class="f">Google Apps Script Web App URL</label><input id="cfgSheet" placeholder="https://script.google.com/macros/s/…/exec"></div>
+          <div class="field"><label class="f">Mode</label><select id="cfgMode"><option value="demo">Demo — simulation engine</option><option value="sheets">Live — Google Sheets</option></select></div>
+          <button class="btn primary" onclick="saveBackend()">Save & connect</button>
+          <div class="sub" style="margin-top:10px">Demo mode generates realistic plant telemetry so every screen is alive. Switch to Sheets once your edge gateway is writing rows.</div>
+        </div>
+        <div class="card"><h3>AI copilot (Cyra)</h3>
+          <div class="field"><label class="f">Provider</label><select id="cfgAI"><option value="builtin">Built‑in (rules + live KPIs)</option><option value="claude">Anthropic Claude (via your proxy)</option></select></div>
+          <div class="field"><label class="f">Model endpoint / proxy URL <span class="sub">(keeps your API key server‑side)</span></label><input id="cfgAIurl" placeholder="https://your-worker.dev/v1/messages"></div>
+          <button class="btn ai" onclick="saveAI()">Save copilot</button>
+          <div class="sub" style="margin-top:10px">On GitHub Pages, never embed an API key. Route Claude through a Cloudflare Worker / Apps Script proxy that injects the key.</div>
+        </div>
+      </div>
+      <div class="card"><h3>Equipment hierarchy <span class="sub" style="margin-left:auto">ISA‑95 role‑based equipment model</span></h3>
+        <div style="overflow:auto"><table id="hierTbl"></table></div>
+        <div class="row" style="margin-top:10px"><button class="btn" onclick="addUnit()">+ Add unit</button></div>
+      </div>
+      <div class="card"><h3>Plant</h3>
+        <div class="grid g3">
+          <div class="field"><label class="f">Plant name</label><input id="cfgPlant"></div>
+          <div class="field"><label class="f">Site / location</label><input id="cfgSite"></div>
+          <div class="field"><label class="f">Shift length (h)</label><input id="cfgShift" type="number" value="8"></div>
+        </div><button class="btn primary" onclick="savePlant()">Save plant</button>
+      </div>
+    </section>
+  </main>
+
+  <!-- ===== AI copilot dock ===== -->
+  <aside class="copilot" id="copilot">
+    <div class="cop-h"><div class="cop-av">C</div><div style="flex:1"><b>Cyra</b><div class="st" id="aiStatus">● Manufacturing copilot</div></div>
+      <button class="iconbtn" onclick="toggleCopilot()" style="width:30px;height:30px">✕</button></div>
+    <div class="chat" id="chat"></div>
+    <div class="quick" id="quick"></div>
+    <div class="cop-in"><input id="chatIn" placeholder="Ask about OEE, downtime, a line…" onkeydown="if(event.key==='Enter')sendChat()">
+      <button class="cop-send" onclick="sendChat()">➤</button></div>
+  </aside>
+</div>
+
+<!-- modal -->
+<div class="modal-bg" id="modalBg"><div class="modal"><div class="modal-h"><b id="modalT"></b><button class="iconbtn" onclick="closeModal()" style="width:30px;height:30px">✕</button></div><div class="modal-b" id="modalB"></div><div class="modal-f" id="modalF"></div></div></div>
+<div class="toast" id="toast"></div>
+
+<script>
+/* ============================================================
+   NEXARCH MOM — single-file MOM/MES + BI + Edge-ML + Copilot
+   Backend: Google Apps Script (Sheets). Hosting: GitHub Pages.
+   No build tools. In-memory state (artifact-safe).
+   ============================================================ */
+const CFG = {
+  plant:'Republic Cement — Line 2', site:'Iligan City, PH', shiftLen:8,
+  mode:'demo', sheetUrl:'', ai:'builtin', aiUrl:''
+};
+
+/* ---- ISA-95 / Purdue level model ---- */
+const LEVELS = [
+  {n:4, name:'Enterprise', sub:'ERP · Business planning', color:'var(--ai)', metric:()=>['$'+(state.kpi.revenue).toFixed(1)+'M','MTD revenue']},
+  {n:3, name:'Operations', sub:'MES / MOM · Scheduling', color:'var(--run)', metric:()=>[state.kpi.oee.toFixed(1)+'%','plant OEE']},
+  {n:2, name:'Supervisory', sub:'SCADA · HMI · Historian', color:'var(--field)', metric:()=>[state.kpi.activeAlarms,'active alarms']},
+  {n:1, name:'Control', sub:'PLC · DCS · RTU', color:'var(--warn)', metric:()=>[state.units.filter(u=>u.status==='run').length+'/'+state.units.length,'units running']},
+  {n:0, name:'Field', sub:'Sensors · Actuators · I/O', color:'var(--field)', metric:()=>[state.tagCount,'live tags']},
+];
+
+/* ---- seed connectors across levels ---- */
+let connectors = [
+  {id:1, name:'SAP S/4HANA', type:'ERP', level:'Level 4', proto:'REST/OData', color:'var(--ai)', status:'run'},
+  {id:2, name:'Oracle MES', type:'MES', level:'Level 3', proto:'SQL', color:'var(--run)', status:'run'},
+  {id:3, name:'AVEVA SCADA', type:'SCADA', level:'Level 2', proto:'OPC‑UA', color:'var(--field)', status:'run'},
+  {id:4, name:'Plant Historian (PI)', type:'Historian', level:'Level 2', proto:'PI Web API', color:'var(--field)', status:'warn'},
+  {id:5, name:'Siemens S7‑1500', type:'PLC', level:'Level 1', proto:'S7 / OPC‑UA', color:'var(--warn)', status:'run'},
+  {id:6, name:'Allen‑Bradley CLX', type:'PLC', level:'Level 1', proto:'EtherNet/IP', color:'var(--warn)', status:'run'},
+  {id:7, name:'Modbus RTU bank', type:'Field I/O', level:'Level 0', proto:'Modbus RTU', color:'var(--field)', status:'run'},
+  {id:8, name:'MQTT broker (live)', type:'Broker', level:'Level 2', proto:'MQTT/WSS', color:'var(--field)', status:'idle', mqtt:true, broker:'wss://broker.emqx.io:8084/mqtt', topic:'nexarch/+/telemetry'},
+  {id:9, name:'PostgreSQL warehouse', type:'Database', level:'Level 3', proto:'SQL', color:'var(--run)', status:'run'},
+];
+
+/* ---- equipment hierarchy (ISA-95 role-based equipment model) ---- */
+let units = [
+  {id:'CRSH-01', name:'Primary Crusher', area:'Crushing', line:'L2', base:62},
+  {id:'MILL-01', name:'Raw Mill', area:'Grinding', line:'L2', base:75},
+  {id:'KILN-01', name:'Rotary Kiln', area:'Pyro', line:'L2', base:88},
+  {id:'CLR-01',  name:'Clinker Cooler', area:'Pyro', line:'L2', base:70},
+  {id:'CMILL-01',name:'Cement Mill', area:'Grinding', line:'L2', base:80},
+  {id:'PACK-01', name:'Packing Line', area:'Dispatch', line:'L2', base:55},
+];
+
+let state = { units:[], kpi:{}, history:[], tagCount:0, wos:[], anomalies:[], activeLevel:3 };
+
+/* ===========================================================
+   SIMULATION ENGINE — realistic, seeded telemetry
+   =========================================================== */
+function rnd(s){ // seeded-ish noise
+  state._s=(state._s||1)*16807%2147483647; return (state._s/2147483647);
+}
+function initSim(){
+  state.units = units.map((u,i)=>{
+    const tel = [];
+    let vib=2.2+Math.random()*1.5, temp=55+Math.random()*10, load=u.base+Math.random()*8;
+    for(let t=0;t<60;t++){ vib+=(Math.random()-.48)*.15; temp+=(Math.random()-.5)*.8; load=Math.max(20,Math.min(100,load+(Math.random()-.5)*3));
+      tel.push({vib:Math.max(.8,vib), temp, load}); }
+    const r=Math.random(); const status = r>.88?'alarm':r>.7?'warn':r>.08?'run':'idle';
+    return {...u, status, tel,
+      avail:80+Math.random()*18, perf:78+Math.random()*20, qual:94+Math.random()*5.5,
+      good:Math.round(800+Math.random()*1200), scrap:Math.round(8+Math.random()*45),
+      runtime:Math.round(2000+Math.random()*9000), vibTrend:(Math.random()*.9-.15)};
+  });
+  // 24-shift OEE history with slight upward trend + noise
+  state.history=[]; let o=68;
+  for(let s=0;s<24;s++){ o=Math.max(55,Math.min(92,o+(Math.random()-.42)*4));
+    const a=o+8+Math.random()*6, p=o+2+Math.random()*8, q=92+Math.random()*6;
+    state.history.push({s, oee:o, a:Math.min(99,a), p:Math.min(99,p), q:Math.min(99.5,q),
+      good:Math.round(7000+Math.random()*3000), target:11000}); }
+  state.wos = [
+    {id:'WO‑4471', product:'OPC Type I', line:'L2', qty:1200, done:840, status:'run', due:'18:00'},
+    {id:'WO‑4472', product:'Masonry M', line:'L2', qty:800, done:800, status:'done', due:'14:00'},
+    {id:'WO‑4473', product:'Pozzolan P', line:'L2', qty:1500, done:210, status:'run', due:'06:00'},
+    {id:'WO‑4474', product:'OPC Type I', line:'L2', qty:1000, done:0, status:'idle', due:'12:00'},
+  ];
+  recompute();
+}
+function tickSim(){
+  state.units.forEach(u=>{
+    const last=u.tel[u.tel.length-1];
+    let vib=last.vib+(Math.random()-.5)*.12 + u.vibTrend*.02;
+    let temp=last.temp+(Math.random()-.5)*.7 + (vib>5?.3:0);
+    let load=Math.max(15,Math.min(100,last.load+(Math.random()-.5)*4));
+    if(u.status==='idle') load=Math.max(0,load-6);
+    u.tel.push({vib:Math.max(.6,vib),temp,load}); if(u.tel.length>60)u.tel.shift();
+    // occasional state changes
+    if(Math.random()<.02){ const r=Math.random(); u.status=r>.9?'alarm':r>.78?'warn':r>.1?'run':'idle'; }
+    if(u.status==='run'){ u.good+=Math.round(Math.random()*6); if(Math.random()<.3)u.scrap+=1; }
+  });
+  recompute();
+}
+function recompute(){
+  const us=state.units;
+  const avg=k=>us.reduce((a,u)=>a+u[k],0)/us.length;
+  const oee=avg('avail')/100*avg('perf')/100*avg('qual')/100*100;
+  const totalGood=us.reduce((a,u)=>a+u.good,0), totalScrap=us.reduce((a,u)=>a+u.scrap,0);
+  state.kpi={
+    oee, avail:avg('avail'), perf:avg('perf'), qual:avg('qual'),
+    good:totalGood, scrap:totalScrap,
+    scrapRate: totalScrap/(totalGood+totalScrap)*100,
+    activeAlarms: us.filter(u=>u.status==='alarm').length + connectors.filter(c=>c.status==='alarm').length,
+    revenue: 3.2 + totalGood/100000,
+    throughput: Math.round(totalGood/8),
+    energy: Math.round(us.reduce((a,u)=>a+u.tel[u.tel.length-1].load,0)*1.4),
+  };
+  state.tagCount = us.length*7 + connectors.filter(c=>c.status!=='idle').length*40;
+  // anomaly detection (EWMA z-score on vibration)
+  state.anomalies=[];
+  us.forEach(u=>{
+    const v=u.tel.map(t=>t.vib); const mean=v.reduce((a,b)=>a+b,0)/v.length;
+    const sd=Math.sqrt(v.reduce((a,b)=>a+(b-mean)**2,0)/v.length)||1;
+    const z=(v[v.length-1]-mean)/sd;
+    if(Math.abs(z)>2.4) state.anomalies.push({unit:u.id,name:u.name,metric:'Vibration',val:v[v.length-1].toFixed(2)+' mm/s',z:z.toFixed(1),sev:Math.abs(z)>3.2?'alarm':'warn'});
+    const T=u.tel.map(t=>t.temp); const tm=T.reduce((a,b)=>a+b,0)/T.length;
+    if(T[T.length-1]-tm>6) state.anomalies.push({unit:u.id,name:u.name,metric:'Bearing temp',val:T[T.length-1].toFixed(1)+' °C',z:'+'+(T[T.length-1]-tm).toFixed(1),sev:'warn'});
+  });
+}
+
+/* ===========================================================
+   EDGE ML
+   =========================================================== */
+// Holt linear trend forecast
+function holt(series, n, alpha=.4, beta=.25){
+  let l=series[0], b=series[1]-series[0], out=[];
+  for(let i=1;i<series.length;i++){ const pl=l; l=alpha*series[i]+(1-alpha)*(l+b); b=beta*(l-pl)+(1-beta)*b; }
+  for(let i=1;i<=n;i++) out.push(l+b*i);
+  return out;
+}
+function predictiveHealth(u){
+  // health from vibration trend + level + temp rise + runtime
+  const v=u.tel.map(t=>t.vib); const recent=v.slice(-15);
+  const slope=(recent[recent.length-1]-recent[0])/recent.length;
+  const lvl=v[v.length-1];
+  let health=100 - lvl*7 - Math.max(0,slope)*220 - Math.max(0,u.runtime-7000)/200;
+  health=Math.max(4,Math.min(99,health));
+  const rul = health>70?Math.round(health*1.6):Math.round(health*0.9); // days
+  return {health:Math.round(health), rul, slope};
+}
+
+/* ===========================================================
+   CHARTS (hand-rolled canvas — control-room styling)
+   =========================================================== */
+function setupCanvas(id){ const c=document.getElementById(id); if(!c)return null;
+  const dpr=window.devicePixelRatio||1; const w=c.clientWidth, h=c.height;
+  c.width=w*dpr; c.height=h*dpr; const x=c.getContext('2d'); x.scale(dpr,dpr); x.clearRect(0,0,w,h);
+  return {x,w,h}; }
+function gridY(x,w,h,pad,min,max,steps){ x.strokeStyle='rgba(255,255,255,.05)'; x.fillStyle='#6E8A98'; x.font='10px IBM Plex Mono';
+  for(let i=0;i<=steps;i++){ const y=pad.t+(h-pad.t-pad.b)*i/steps; const val=max-(max-min)*i/steps;
+    x.beginPath();x.moveTo(pad.l,y);x.lineTo(w-pad.r,y);x.stroke(); x.fillText(val.toFixed(0),4,y+3); } }
+function lineChart(id,series,opts={}){ const c=setupCanvas(id); if(!c)return; const {x,w,h}=c;
+  const pad={t:12,r:14,b:18,l:30}; const all=series.flatMap(s=>s.data);
+  const min=opts.min??Math.min(...all)*.95, max=opts.max??Math.max(...all)*1.05;
+  gridY(x,w,h,pad,min,max,4);
+  series.forEach(s=>{ x.strokeStyle=s.color;x.lineWidth=s.w||2;x.beginPath();
+    s.data.forEach((v,i)=>{ const px=pad.l+(w-pad.l-pad.r)*i/(s.data.length-1); const py=pad.t+(h-pad.t-pad.b)*(1-(v-min)/(max-min));
+      i?x.lineTo(px,py):x.moveTo(px,py); }); x.stroke();
+    if(s.dash){x.setLineDash([]);}
+    if(s.fill){ x.lineTo(w-pad.r,h-pad.b);x.lineTo(pad.l,h-pad.b);x.closePath(); const g=x.createLinearGradient(0,pad.t,0,h);
+      g.addColorStop(0,s.fill);g.addColorStop(1,'transparent');x.fillStyle=g;x.fill(); }
+  });
+  if(opts.bands){ opts.bands.forEach(b=>{ const py=pad.t+(h-pad.t-pad.b)*(1-(b.v-min)/(max-min));
+    x.strokeStyle=b.color;x.setLineDash([4,4]);x.beginPath();x.moveTo(pad.l,py);x.lineTo(w-pad.r,py);x.stroke();x.setLineDash([]);
+    x.fillStyle=b.color;x.font='9px IBM Plex Mono';x.fillText(b.label,w-pad.r-34,py-3); }); }
+}
+function barChart(id,labels,datasets,opts={}){ const c=setupCanvas(id);if(!c)return;const {x,w,h}=c;
+  const pad={t:12,r:12,b:30,l:32}; const max=opts.max??Math.max(...datasets.flatMap(d=>d.data))*1.1;
+  gridY(x,w,h,pad,0,max,4); const n=labels.length; const gw=(w-pad.l-pad.r)/n; const bw=gw/(datasets.length+0.6);
+  labels.forEach((lb,i)=>{ datasets.forEach((d,j)=>{ const v=d.data[i]; const bx=pad.l+gw*i+gw*.2+bw*j;
+    const bh=(h-pad.t-pad.b)*(v/max); x.fillStyle=d.color; x.fillRect(bx,h-pad.b-bh,bw*.86,bh); });
+    x.fillStyle='#9DB4C0';x.font='10px Inter';x.textAlign='center';x.fillText(lb,pad.l+gw*i+gw/2,h-12);x.textAlign='left'; });
+}
+function paretoChart(id,items){ const c=setupCanvas(id);if(!c)return;const {x,w,h}=c;
+  const pad={t:12,r:34,b:34,l:30}; const max=Math.max(...items.map(i=>i.v))*1.1;
+  const total=items.reduce((a,b)=>a+b.v,0); let cum=0;
+  const n=items.length; const gw=(w-pad.l-pad.r)/n;
+  gridY(x,w,h,pad,0,max,4);
+  const pts=[];
+  items.forEach((it,i)=>{ const bh=(h-pad.t-pad.b)*(it.v/max); const bx=pad.l+gw*i+gw*.18;
+    x.fillStyle='var(--warn)';x.fillStyle='#F5A524';x.globalAlpha=.85;x.fillRect(bx,h-pad.b-bh,gw*.64,bh);x.globalAlpha=1;
+    cum+=it.v; pts.push([pad.l+gw*i+gw/2, pad.t+(h-pad.t-pad.b)*(1-cum/total)]);
+    x.fillStyle='#9DB4C0';x.font='9px Inter';x.textAlign='center';x.fillText(it.label,pad.l+gw*i+gw/2,h-20);
+    x.fillText(it.v+'m',pad.l+gw*i+gw/2,h-8);x.textAlign='left'; });
+  x.strokeStyle='#2DE2A8';x.lineWidth=2;x.beginPath();pts.forEach((p,i)=>i?x.lineTo(...p):x.moveTo(...p));x.stroke();
+  pts.forEach(p=>{x.fillStyle='#2DE2A8';x.beginPath();x.arc(...p,3,0,7);x.fill();});
+}
+function donut(id,segs){ const c=setupCanvas(id);if(!c)return;const {x,w,h}=c;
+  const cx=w/2, cy=h/2, r=Math.min(w,h)/2-14, ir=r*.62; let a=-Math.PI/2;
+  segs.forEach(s=>{ const ang=s.v/100*Math.PI*2; x.beginPath();x.arc(cx,cy,r,a,a+ang);x.arc(cx,cy,ir,a+ang,a,true);x.closePath();
+    x.fillStyle=s.color;x.fill(); a+=ang; });
+  x.fillStyle='#D6E4EC';x.font='700 26px Space Grotesk';x.textAlign='center';
+  x.fillText(state.kpi.oee.toFixed(0)+'%',cx,cy+4); x.font='10px Inter';x.fillStyle='#6E8A98';x.fillText('OEE',cx,cy+20);x.textAlign='left';
+}
+
+/* ===========================================================
+   RENDER
+   =========================================================== */
+function renderLevels(){
+  const el=document.getElementById('levels'); el.innerHTML='';
+  LEVELS.forEach(L=>{ const [v,lab]=L.metric();
+    const flow=[...Array(6)].map(()=>`<i style="--x:${(Math.random()*90+5)}%;--d:${(2+Math.random()*2).toFixed(1)}s;--dl:${(Math.random()*2).toFixed(1)}s;background:linear-gradient(${L.color},transparent)"></i>`).join('');
+    const conns=connectors.filter(c=>c.level==='Level '+L.n);
+    el.insertAdjacentHTML('beforeend',`
+    <div class="lvl ${state.activeLevel===L.n?'active':''}" onclick="setLevel(${L.n})">
+      <div class="flow">${flow}</div>
+      <div class="lvl-body">
+        <div class="lvl-top"><div class="lvl-num" style="color:${L.color}">${L.n}</div>
+          <div><div class="lvl-name">${L.name}</div><div class="lvl-sub">${L.sub}</div></div></div>
+        <div class="lvl-metric"><b style="color:${L.color}">${v}</b><s>${lab}</s></div>
+        <div class="lvl-chips">${conns.slice(0,3).map(c=>`<span class="chip">${c.type}</span>`).join('')||'<span class="chip" style="opacity:.5">no connectors</span>'}</div>
+      </div></div>`);
+  });
+  document.getElementById('gwTags').textContent=state.tagCount;
+}
+function setLevel(n){ state.activeLevel=n; renderLevels();
+  toast('Filtered to Level '+n+' — '+LEVELS.find(l=>l.n===n).name);
+  if(n<=2){ go('connectors'); document.getElementById('lvlFilter').value='Level '+n; renderConnectors(); }
+}
+function renderKPIs(){
+  const k=state.kpi;
+  const card=(t,v,unit,delta,cls,bar,barc)=>`<div class="card kpi"><h3>${t}</h3>
+    <div class="v">${v}<small>${unit||''}</small></div>
+    <div class="d ${cls}">${delta}</div>${bar!=null?`<div class="bar-mini"><i style="width:${bar}%;background:${barc}"></i></div>`:''}</div>`;
+  document.getElementById('kpis').innerHTML=
+    card('Overall OEE',k.oee.toFixed(1),'%','▲ 2.3 vs last shift','up',k.oee,'var(--run)')+
+    card('Throughput',k.throughput.toLocaleString(),'u/h','▲ 4.1%','up',null)+
+    card('Quality / FPY',k.qual.toFixed(1),'%','scrap '+k.scrapRate.toFixed(2)+'%',k.scrapRate<3?'up':'down',k.qual,'var(--warn)')+
+    card('Active alarms',k.activeAlarms,'',k.activeAlarms>2?'▲ attention needed':'nominal',k.activeAlarms>2?'down':'flat',null);
+  document.getElementById('oeePill').textContent=k.oee.toFixed(0)+'%';
+  document.getElementById('alarmCount').textContent=k.activeAlarms;
+}
+function renderAssets(){
+  const order={alarm:0,warn:1,run:2,idle:3};
+  const us=[...state.units].sort((a,b)=>order[a.status]-order[b.status]);
+  let h=`<tr><th>Unit</th><th>Area</th><th>State</th><th>Avail</th><th>Perf</th><th>Qual</th><th>Vib</th><th>Good</th></tr>`;
+  us.forEach(u=>{ const t=u.tel[u.tel.length-1];
+    h+=`<tr><td style="font-family:var(--body);font-weight:500">${u.id} <span style="color:var(--muted);font-weight:400">${u.name}</span></td>
+    <td>${u.area}</td><td><span class="tag t-${u.status}">${u.status.toUpperCase()}</span></td>
+    <td>${u.avail.toFixed(0)}%</td><td>${u.perf.toFixed(0)}%</td><td>${u.qual.toFixed(1)}%</td>
+    <td style="color:${t.vib>5?'var(--alarm)':t.vib>4?'var(--warn)':'var(--ink)'}">${t.vib.toFixed(2)}</td><td>${u.good.toLocaleString()}</td></tr>`; });
+  document.getElementById('assetTbl').innerHTML=h;
+  document.getElementById('assetStamp').textContent='updated '+new Date().toLocaleTimeString();
+}
+function renderOverviewCharts(){
+  const H=state.history;
+  lineChart('cOee',[
+    {data:H.map(d=>d.a),color:'var(--field)',w:1.5},
+    {data:H.map(d=>d.p),color:'var(--ai)',w:1.5},
+    {data:H.map(d=>d.q),color:'var(--warn)',w:1.5},
+    {data:H.map(d=>d.oee),color:'var(--run)',w:2.6,fill:'rgba(45,226,168,.18)'},
+  ],{min:50,max:100});
+  const k=state.kpi;
+  donut('cDonut',[{v:k.avail/3,color:'var(--field)'},{v:k.perf/3,color:'var(--ai)'},{v:k.qual/3,color:'var(--warn)'}]);
+  document.getElementById('donutLeg').innerHTML=
+    `<span><i style="background:var(--field)"></i>Availability ${k.avail.toFixed(0)}%</span><span><i style="background:var(--ai)"></i>Performance ${k.perf.toFixed(0)}%</span><span><i style="background:var(--warn)"></i>Quality ${k.qual.toFixed(0)}%</span>`;
+  barChart('cProd',state.units.map(u=>u.id.split('-')[0]),
+    [{data:state.units.map(u=>u.good),color:'var(--run)'},{data:state.units.map(u=>Math.round(u.good*1.18)),color:'var(--line-2)'}]);
+  const reasons=[{label:'Mech',v:42},{label:'Feed',v:31},{label:'Elec',v:22},{label:'Change',v:14},{label:'Qual',v:9},{label:'Other',v:5}];
+  paretoChart('cPareto',reasons);
+}
+
+/* ---- operations ---- */
+function renderOps(){
+  const k=state.kpi;
+  document.getElementById('opsKpi').innerHTML=
+    `<div class="card kpi"><h3>Good output (shift)</h3><div class="v">${k.good.toLocaleString()}<small>units</small></div><div class="d up">▲ on plan</div></div>
+     <div class="card kpi"><h3>Scrap</h3><div class="v">${k.scrap.toLocaleString()}<small>units</small></div><div class="d ${k.scrapRate<3?'up':'down'}">${k.scrapRate.toFixed(2)}% rate</div></div>
+     <div class="card kpi"><h3>Energy load</h3><div class="v">${k.energy}<small>kW</small></div><div class="d flat">specific 92 kWh/t</div></div>`;
+  let w=`<tr><th>Order</th><th>Product</th><th>Progress</th><th>Due</th><th>State</th></tr>`;
+  state.wos.forEach(o=>{ const pct=Math.round(o.done/o.qty*100);
+    w+=`<tr><td style="font-family:var(--body);font-weight:500">${o.id}</td><td>${o.product}</td>
+    <td><div class="bar-mini" style="width:90px;margin:0"><i style="width:${pct}%;background:var(--run)"></i></div><span style="font-size:10px;color:var(--muted)">${o.done}/${o.qty}</span></td>
+    <td>${o.due}</td><td><span class="tag t-${o.status==='done'?'run':o.status}">${o.status}</span></td></tr>`; });
+  document.getElementById('woTbl').innerHTML=w;
+  const sel=document.getElementById('telUnit');
+  if(sel.options.length!==state.units.length){ sel.innerHTML=state.units.map(u=>`<option value="${u.id}">${u.id} — ${u.name}</option>`).join(''); }
+  drawTel();
+  const cu=document.getElementById('cmdUnit'); if(cu&&cu.options.length!==state.units.length) cu.innerHTML=state.units.map(u=>`<option value="${u.id}">${u.id} — ${u.name}</option>`).join('');
+  renderCmdLog();
+}
+function drawTel(){
+  const id=document.getElementById('telUnit').value||state.units[0].id;
+  const u=state.units.find(x=>x.id===id); if(!u)return;
+  document.getElementById('telUnitName').textContent=u.name;
+  lineChart('cTel',[
+    {data:u.tel.map(t=>t.vib*12),color:'var(--field)',w:2},
+    {data:u.tel.map(t=>t.temp),color:'var(--warn)',w:1.6},
+    {data:u.tel.map(t=>t.load),color:'var(--run)',w:1.6},
+  ],{min:0,max:120});
+}
+
+/* ---- connectors ---- */
+const PROTO_ICON={ERP:'ERP',MES:'MES',SCADA:'SC',Historian:'PI',PLC:'PLC','Field I/O':'I/O',Broker:'MQ',Database:'DB'};
+function renderConnectors(){
+  const f=document.getElementById('lvlFilter').value;
+  const list=connectors.filter(c=>!f||c.level===f);
+  document.getElementById('connList').innerHTML=list.map(c=>`
+    <div class="conn">
+      <div class="ic" style="background:${c.color}1f;color:${c.color};border:1px solid ${c.color}40">${PROTO_ICON[c.type]||c.type.slice(0,3)}</div>
+      <div class="meta"><b>${c.name}</b><div>${c.proto} · <span class="lvlbadge">${c.level}</span></div></div>
+      <div style="text-align:right">
+        <span class="tag t-${c.status}">${c.status==='run'?'connected':c.status==='warn'?'degraded':c.status==='alarm'?'fault':'idle'}</span>
+        <div class="row" style="justify-content:flex-end;margin-top:6px;gap:6px">
+          ${c.mqtt?`<button class="btn" style="padding:4px 9px;font-size:11px" onclick="toggleMqtt(${c.id})">${c.connected?'Disconnect':'Connect live'}</button>`:''}
+          <button class="btn" style="padding:4px 9px;font-size:11px" onclick="testConn(${c.id})">Test</button>
+        </div>
+      </div></div>`).join('');
+}
+function testConn(id){ const c=connectors.find(x=>x.id===id);
+  toast('Handshaking '+c.name+' ('+c.proto+')…');
+  setTimeout(()=>{ c.status=Math.random()>.15?'run':'warn'; renderConnectors(); recompute(); renderKPIs();
+    toast(c.name+': '+(c.status==='run'?'connection OK':'degraded — check tag map')); },700);
+}
+function testAll(){ connectors.forEach((c,i)=>setTimeout(()=>{ if(!c.mqtt)c.status=Math.random()>.12?'run':'warn'; renderConnectors(); },i*180)); toast('Testing all connectors…'); }
+
+/* ---- live MQTT-over-WebSocket (a real connector) ---- */
+let mqttClient=null;
+function toggleMqtt(id){ const c=connectors.find(x=>x.id===id);
+  if(c.connected){ try{mqttClient&&mqttClient.end(true);}catch(e){} c.connected=false; c.status='idle'; renderConnectors(); toast('MQTT disconnected'); return; }
+  if(!window.mqtt){ const s=document.createElement('script'); s.src='https://cdnjs.cloudflare.com/ajax/libs/mqtt/5.3.5/mqtt.min.js';
+    s.onload=()=>doMqtt(c); s.onerror=()=>toast('Could not load MQTT library (offline?)'); document.head.appendChild(s); }
+  else doMqtt(c);
+}
+function doMqtt(c){
+  toast('Connecting to '+c.broker+' …');
+  try{
+    mqttClient=mqtt.connect(c.broker,{connectTimeout:6000,reconnectPeriod:0});
+    mqttClient.on('connect',()=>{ c.connected=true; c.status='run'; renderConnectors();
+      mqttClient.subscribe(c.topic); toast('MQTT live — subscribed to '+c.topic);
+      // publish a heartbeat so the broker round-trips data we can see
+      setInterval(()=>{ if(c.connected){ const u=state.units[Math.floor(Math.random()*state.units.length)];
+        mqttClient.publish('nexarch/'+u.id+'/telemetry', JSON.stringify({vib:u.tel.at(-1).vib.toFixed(2),ts:Date.now()})); } },3000); });
+    mqttClient.on('message',(t,p)=>{ try{ const d=JSON.parse(p.toString());
+      document.getElementById('aiStatus').textContent='● live tag '+t.split('/')[1]+' = '+d.vib; }catch(e){} });
+    mqttClient.on('error',()=>{ c.status='alarm'; renderConnectors(); toast('MQTT error — broker unreachable'); });
+  }catch(e){ toast('MQTT failed: '+e.message); }
+}
+
+/* ---- intelligence ---- */
+function renderIntel(){
+  const H=state.history.map(d=>d.oee); const f=holt(H,7);
+  lineChart('cFore',[
+    {data:H,color:'var(--run)',w:2.4},
+    {data:[...Array(H.length-1).fill(null),H.at(-1),...f].filter((_,i)=>i>=H.length-1),color:'var(--ai)',w:2.4,dash:true}
+  ],{min:50,max:100,bands:[{v:85,color:'var(--run-dim)',label:'target 85'}]});
+  // redraw forecast cleanly (separate continuation line)
+  const c=setupCanvas('cFore'); if(c){ const{x,w,h}=c; const pad={t:12,r:14,b:18,l:30};const min=50,max=100;
+    gridY(x,w,h,pad,min,max,4);
+    const py=v=>pad.t+(h-pad.t-pad.b)*(1-(v-min)/(max-min)); const px=i=>pad.l+(w-pad.l-pad.r)*i/(H.length+6);
+    // target band
+    x.strokeStyle='var(--run-dim)';x.setLineDash([4,4]);x.beginPath();x.moveTo(pad.l,py(85));x.lineTo(w-pad.r,py(85));x.stroke();x.setLineDash([]);
+    x.fillStyle='#1B8C68';x.font='9px IBM Plex Mono';x.fillText('target 85',w-pad.r-46,py(85)-3);
+    x.strokeStyle='var(--run)';x.lineWidth=2.4;x.beginPath();H.forEach((v,i)=>i?x.lineTo(px(i),py(v)):x.moveTo(px(i),py(v)));x.stroke();
+    x.strokeStyle='var(--ai)';x.setLineDash([5,4]);x.lineWidth=2.4;x.beginPath();x.moveTo(px(H.length-1),py(H.at(-1)));
+    f.forEach((v,i)=>x.lineTo(px(H.length+i),py(v)));x.stroke();x.setLineDash([]);
+    f.forEach((v,i)=>{x.fillStyle='var(--ai)';x.beginPath();x.arc(px(H.length+i),py(v),2.5,0,7);x.fill();});
+  }
+  const dir=f.at(-1)>H.at(-1)?'rising':'declining';
+  document.getElementById('foreNote').innerHTML=`Projected OEE in 7 shifts: <b style="color:var(--ai)">${f.at(-1).toFixed(1)}%</b> (${dir}). ${f.at(-1)<85?'Below 85% target — schedule maintenance on the worst‑health asset.':'On track to meet target.'}`;
+  // SPC
+  const series=state.history.map(d=>(d.target-d.good)/d.target*100*0.3+2); // synthetic scrap%
+  const mean=series.reduce((a,b)=>a+b,0)/series.length;
+  const sd=Math.sqrt(series.reduce((a,b)=>a+(b-mean)**2,0)/series.length);
+  lineChart('cSpc',[{data:series,color:'var(--warn)',w:2}],{min:Math.max(0,mean-4*sd),max:mean+4*sd,
+    bands:[{v:mean+3*sd,color:'var(--alarm)',label:'UCL'},{v:mean,color:'var(--muted)',label:'x̄'},{v:Math.max(0,mean-3*sd),color:'var(--alarm)',label:'LCL'}]});
+  const viol=series.filter(v=>v>mean+3*sd||v<mean-3*sd).length;
+  document.getElementById('spcNote').innerHTML=`x̄ = ${mean.toFixed(2)}% · σ = ${sd.toFixed(2)} · ${viol?`<b style="color:var(--alarm)">${viol} out‑of‑control point(s)</b>`:'process in statistical control'}.`;
+  // PdM
+  const pdm=state.units.map(u=>({u,...predictiveHealth(u)})).sort((a,b)=>a.health-b.health);
+  let t=`<tr><th>Asset</th><th>Health</th><th>Trend</th><th>Est. RUL</th><th>Risk</th><th>Action</th></tr>`;
+  pdm.forEach(p=>{ const sev=p.health<35?'alarm':p.health<60?'warn':'run';
+    t+=`<tr><td style="font-family:var(--body);font-weight:500">${p.u.id} <span style="color:var(--muted)">${p.u.name}</span></td>
+    <td><div class="bar-mini" style="width:70px;margin:0"><i style="width:${p.health}%;background:var(--${sev==='run'?'run':sev})"></i></div><span style="font-size:10px">${p.health}</span></td>
+    <td style="color:${p.slope>0.02?'var(--alarm)':'var(--ink-dim)'}">${p.slope>0.02?'↗ rising':'→ stable'}</td>
+    <td>${p.rul} d</td><td><span class="tag t-${sev}">${sev==='alarm'?'high':sev==='warn'?'medium':'low'}</span></td>
+    <td style="font-family:var(--body);color:var(--ink-dim)">${p.health<35?'Inspect bearings now':p.health<60?'Schedule next window':'Monitor'}</td></tr>`; });
+  document.getElementById('pdmTbl').innerHTML=t;
+  // anomalies
+  document.getElementById('anomList').innerHTML = state.anomalies.length? state.anomalies.map(a=>`
+    <div class="conn" style="margin-bottom:6px"><div class="ic" style="background:var(--${a.sev})1f;color:var(--${a.sev});border:1px solid var(--${a.sev})40">!</div>
+    <div class="meta"><b>${a.name} — ${a.metric}</b><div>${a.val} · z=${a.z}</div></div>
+    <span class="tag t-${a.sev}">${a.sev==='alarm'?'critical':'warning'}</span></div>`).join('')
+    : `<div class="fc" style="height:60px;color:var(--run)">✓ No anomalies — all signals within EWMA bounds.</div>`;
+}
+
+/* ---- config ---- */
+function renderConfig(){
+  document.getElementById('cfgPlant').value=CFG.plant; document.getElementById('cfgSite').value=CFG.site;
+  document.getElementById('cfgSheet').value=CFG.sheetUrl; document.getElementById('cfgMode').value=CFG.mode;
+  document.getElementById('cfgAI').value=CFG.ai; document.getElementById('cfgAIurl').value=CFG.aiUrl;
+  let h=`<tr><th>Unit ID</th><th>Name</th><th>Area</th><th>Line</th><th></th></tr>`;
+  state.units.forEach(u=>{ h+=`<tr><td>${u.id}</td><td style="font-family:var(--body)">${u.name}</td><td>${u.area}</td><td>${u.line}</td>
+    <td><button class="btn" style="padding:3px 8px;font-size:11px" onclick="delUnit('${u.id}')">Remove</button></td></tr>`; });
+  document.getElementById('hierTbl').innerHTML=h;
+}
+function saveBackend(){ CFG.sheetUrl=document.getElementById('cfgSheet').value.trim(); CFG.mode=document.getElementById('cfgMode').value;
+  if(CFG.mode==='sheets'&&CFG.sheetUrl){ document.getElementById('connMode').textContent='Sheets'; testSheets(); }
+  else { CFG.mode='demo'; document.getElementById('connMode').textContent='Demo'; toast('Demo mode — simulation engine active'); } }
+function testSheets(){ toast('Connecting to Google Sheets…');
+  fetch(CFG.sheetUrl+'?action=ping').then(r=>r.json()).then(()=>{ document.getElementById('connDot').className='dot run'; toast('Google Sheets connected'); })
+    .catch(()=>{ document.getElementById('connDot').className='dot warn'; toast('Could not reach Apps Script — check deployment & access'); }); }
+function saveAI(){ CFG.ai=document.getElementById('cfgAI').value; CFG.aiUrl=document.getElementById('cfgAIurl').value.trim();
+  document.getElementById('aiStatus').textContent= CFG.ai==='claude'?'● Claude — connected':'● Manufacturing copilot'; toast('Copilot saved: '+(CFG.ai==='claude'?'Anthropic Claude':'Built‑in')); }
+function savePlant(){ CFG.plant=document.getElementById('cfgPlant').value; CFG.site=document.getElementById('cfgSite').value; CFG.shiftLen=+document.getElementById('cfgShift').value;
+  toast('Plant configuration saved'); }
+function addUnit(){ modal('Add unit',`
+  <div class="field"><label class="f">Unit ID</label><input id="nuId" placeholder="e.g. CONV-02"></div>
+  <div class="field"><label class="f">Name</label><input id="nuName" placeholder="Belt Conveyor"></div>
+  <div class="field"><label class="f">Area</label><input id="nuArea" placeholder="Dispatch"></div>`,
+  [{t:'Add unit',cls:'primary',fn:()=>{ const id=val('nuId'); if(!id)return; units.push({id,name:val('nuName')||id,area:val('nuArea')||'—',line:'L2',base:60});
+    initSim(); renderAll(); closeModal(); toast('Unit '+id+' added'); }}]); }
+function delUnit(id){ units=units.filter(u=>u.id!==id); initSim(); renderAll(); toast('Unit removed'); }
+
+/* ---- work orders ---- */
+function newWO(){ modal('New work order',`
+  <div class="field"><label class="f">Product</label><input id="woP" placeholder="OPC Type I"></div>
+  <div class="field"><label class="f">Quantity (units)</label><input id="woQ" type="number" value="1000"></div>
+  <div class="field"><label class="f">Due time</label><input id="woD" placeholder="18:00"></div>`,
+  [{t:'Create order',cls:'primary',fn:()=>{ state.wos.unshift({id:'WO‑'+(4475+state.wos.length),product:val('woP')||'OPC',qty:+val('woQ')||1000,done:0,status:'idle',due:val('woD')||'—'});
+    renderOps(); closeModal(); toast('Work order created'); }}]); }
+function advanceWO(){ state.wos.forEach(o=>{ if(o.status==='run'){ o.done=Math.min(o.qty,o.done+Math.round(o.qty*.3)); if(o.done>=o.qty)o.status='done'; }
+  else if(o.status==='idle'&&Math.random()>.5)o.status='run'; }); renderOps(); toast('Shift advanced'); }
+
+/* ---- reports ---- */
+let lastReport=null;
+function buildReport(){
+  const k=state.kpi, t=document.getElementById('repType').value, now=new Date().toLocaleString();
+  let html=`<div style="display:flex;justify-content:space-between;align-items:flex-start;flex-wrap:wrap;gap:10px;border-bottom:1px solid var(--line);padding-bottom:12px;margin-bottom:14px">
+    <div><div class="disp" style="font-size:18px;font-weight:700">${CFG.plant}</div><div class="sub">${CFG.site} · generated ${now}</div></div>
+    <div class="tag t-run">NEXARCH MOM</div></div>`;
+  if(t==='shift'){
+    html+=`<div class="grid g4" style="margin-bottom:14px">
+      ${kc('OEE',k.oee.toFixed(1)+'%')}${kc('Good output',k.good.toLocaleString())}${kc('Scrap',k.scrap+' ('+k.scrapRate.toFixed(2)+'%)')}${kc('Alarms',k.activeAlarms)}</div>
+      <table><tr><th>Unit</th><th>State</th><th>Avail</th><th>Perf</th><th>Qual</th><th>Good</th></tr>
+      ${state.units.map(u=>`<tr><td>${u.id}</td><td>${u.status}</td><td>${u.avail.toFixed(0)}%</td><td>${u.perf.toFixed(0)}%</td><td>${u.qual.toFixed(1)}%</td><td>${u.good}</td></tr>`).join('')}</table>`;
+  } else if(t==='oee'){
+    html+=`<div class="grid g3" style="margin-bottom:14px">${kc('Availability',k.avail.toFixed(1)+'%')}${kc('Performance',k.perf.toFixed(1)+'%')}${kc('Quality',k.qual.toFixed(1)+'%')}</div>
+      <p class="sub">OEE = A × P × Q = <b style="color:var(--run)">${k.oee.toFixed(1)}%</b>. Top losses: mechanical (42 min), feed interruptions (31 min), electrical (22 min).</p>`;
+  } else if(t==='quality'){
+    html+=`<div class="grid g3" style="margin-bottom:14px">${kc('First‑pass yield',k.qual.toFixed(1)+'%')}${kc('Scrap rate',k.scrapRate.toFixed(2)+'%')}${kc('Total scrap',k.scrap)}</div>
+      <p class="sub">SPC: process ${k.scrapRate<3?'within':'outside'} 3σ control limits. Investigate units with rising vibration trend.</p>`;
+  } else {
+    const pdm=state.units.map(u=>({u,...predictiveHealth(u)})).sort((a,b)=>a.health-b.health);
+    html+=`<table><tr><th>Asset</th><th>Health</th><th>RUL (days)</th><th>Recommended action</th></tr>
+      ${pdm.map(p=>`<tr><td>${p.u.id} ${p.u.name}</td><td>${p.health}</td><td>${p.rul}</td><td>${p.health<35?'Inspect now':p.health<60?'Schedule window':'Monitor'}</td></tr>`).join('')}</table>`;
+  }
+  lastReport=html; document.getElementById('reportOut').innerHTML=html; toast('Report generated');
+}
+function kc(t,v){return `<div class="card kpi" style="padding:11px"><h3>${t}</h3><div class="v" style="font-size:22px">${v}</div></div>`;}
+function exportCSV(){
+  const rows=[['Unit','Name','Area','State','Availability','Performance','Quality','Good','Scrap','Vibration']];
+  state.units.forEach(u=>rows.push([u.id,u.name,u.area,u.status,u.avail.toFixed(1),u.perf.toFixed(1),u.qual.toFixed(1),u.good,u.scrap,u.tel.at(-1).vib.toFixed(2)]));
+  const csv=rows.map(r=>r.join(',')).join('\n'); const blob=new Blob([csv],{type:'text/csv'});
+  const a=document.createElement('a'); a.href=URL.createObjectURL(blob); a.download='nexarch_mom_'+Date.now()+'.csv'; a.click(); toast('CSV exported');
+}
+
+/* ===========================================================
+   AI COPILOT — Cyra (Claude via proxy, or built-in rules)
+   =========================================================== */
+const QUICK=['What is hurting OEE right now?','Which asset needs maintenance first?','Any open logbook items?','Summarise this shift'];
+function renderQuick(){ document.getElementById('quick').innerHTML=QUICK.map(q=>`<button onclick="ask('${q.replace(/'/g,"\\'")}')">${q}</button>`).join(''); }
+function pushMsg(text,who){ const c=document.getElementById('chat');
+  c.insertAdjacentHTML('beforeend',`<div class="msg ${who}">${text}</div>`); c.scrollTop=c.scrollHeight; }
+function ask(q){ document.getElementById('chatIn').value=q; sendChat(); }
+function sendChat(){ const inp=document.getElementById('chatIn'); const q=inp.value.trim(); if(!q)return; inp.value='';
+  pushMsg(q,'usr'); const c=document.getElementById('chat');
+  c.insertAdjacentHTML('beforeend',`<div class="msg bot" id="typing"><div class="typing"><i></i><i></i><i></i></div></div>`); c.scrollTop=c.scrollHeight;
+  if(CFG.ai==='claude'&&CFG.aiUrl) askClaude(q); else setTimeout(()=>botReply(q),500);
+}
+function kpiContext(){ const k=state.kpi; const worst=state.units.map(u=>({u,...predictiveHealth(u)})).sort((a,b)=>a.health-b.health)[0];
+  return `Plant ${CFG.plant}. OEE ${k.oee.toFixed(1)}% (A ${k.avail.toFixed(0)}, P ${k.perf.toFixed(0)}, Q ${k.qual.toFixed(0)}). `+
+  `Good ${k.good}, scrap ${k.scrap} (${k.scrapRate.toFixed(2)}%). Active alarms ${k.activeAlarms}. `+
+  `Anomalies: ${state.anomalies.map(a=>a.name+' '+a.metric).join('; ')||'none'}. `+
+  `Lowest-health asset: ${worst.u.id} ${worst.u.name} health ${worst.health}/100, RUL ${worst.rul}d.`;
+}
+function botReply(q){
+  document.getElementById('typing')?.remove();
+  const k=state.kpi, l=q.toLowerCase();
+  const worst=state.units.map(u=>({u,...predictiveHealth(u)})).sort((a,b)=>a.health-b.health)[0];
+  let r;
+  if(/oee|hurt|losing|loss/.test(l)){
+    const lim = k.avail<k.perf&&k.avail<k.qual?'<b>Availability</b> ('+k.avail.toFixed(0)+'%)':k.perf<k.qual?'<b>Performance</b> ('+k.perf.toFixed(0)+'%)':'<b>Quality</b> ('+k.qual.toFixed(0)+'%)';
+    r=`Plant OEE is <b>${k.oee.toFixed(1)}%</b>. The biggest drag is ${lim}. Top loss buckets this shift: mechanical 42 min, feed interruptions 31 min, electrical 22 min. Tackle the mechanical losses on ${worst.u.id} first.`;
+  } else if(/maint|repair|fix|fail|bearing|health|rul/.test(l)){
+    r=`<b>${worst.u.id} — ${worst.u.name}</b> has the lowest health index (<b>${worst.health}/100</b>), estimated RUL ~<b>${worst.rul} days</b>, with a ${worst.slope>0.02?'rising':'stable'} vibration trend. ${worst.health<40?'I would inspect the bearings within this shift.':'Slot it into the next planned window.'}`;
+  } else if(/anomal|alarm|alert|spike/.test(l)){
+    r=state.anomalies.length?`I'm seeing ${state.anomalies.length} active anomal${state.anomalies.length>1?'ies':'y'}:<br>`+state.anomalies.map(a=>`• ${a.name} — ${a.metric} ${a.val} (z=${a.z})`).join('<br>'):'No anomalies right now — every signal is within EWMA control bounds.';
+  } else if(/shift|summar|report|status|how.*doing/.test(l)){
+    r=`<b>Shift snapshot</b> — OEE ${k.oee.toFixed(1)}%, good output ${k.good.toLocaleString()} units, scrap ${k.scrapRate.toFixed(2)}%, ${k.activeAlarms} active alarm${k.activeAlarms!==1?'s':''}. ${k.oee>80?'Solid shift, on plan.':'Below target — watch '+worst.u.id+'.'}`;
+  } else if(/scrap|quality|reject|yield/.test(l)){
+    r=`First‑pass yield is <b>${k.qual.toFixed(1)}%</b> with a scrap rate of ${k.scrapRate.toFixed(2)}%. SPC shows the process ${k.scrapRate<3?'inside':'outside'} 3σ. Rising scrap usually tracks back to feed variability or a drifting setpoint.`;
+  } else if(/log|handover|logbook|shift note|open item/.test(l)){
+    const open=LOG.filter(e=>e.open);
+    r=open.length?`There ${open.length>1?'are':'is'} <b>${open.length}</b> open logbook item${open.length>1?'s':''} to carry into handover:<br>`+open.map(e=>`• ${e.unit||e.area} — ${LOGCAT[e.category].l}: ${e.text}`).join('<br>'):'The logbook is clear — no open items for handover.';
+  } else if(/schedul|plan|gantt|sequence|changeover|utili[sz]ation|work.?order|job/.test(l)){
+    computeConflicts(); const late=SCHED.jobs.filter(j=>j.status==='late').length, conf=SCHED.jobs.filter(j=>j._conflict).length;
+    const avg=Math.round(state.units.reduce((a,u)=>{const b=SCHED.jobs.filter(j=>j.unit===u.id).reduce((s,j)=>s+Math.min(j.dur,SCHED.horizon),0);return a+Math.min(100,b/SCHED.horizon*100);},0)/Math.max(1,state.units.length));
+    r=`Over the 48‑hour horizon there are <b>${SCHED.jobs.length}</b> scheduled jobs at <b>${avg}%</b> average utilisation${late?`, <b style="color:var(--alarm)">${late} running late</b>`:', nothing late'}${conf?`, and <b style="color:var(--alarm)">${conf} in conflict</b> (overlap on a work‑centre)`:''}. Use <b>Auto‑sequence</b>, <b>Minimise changeovers</b>, or drag/resize a bar to resolve.`;
+  } else if(/command|setpoint|write.?back|downstream|control.*plc/.test(l)){
+    const pend=COMMANDS.filter(c=>c.status!=='ack').length;
+    r=`Write‑back runs L3→L2→L1 over OPC‑UA. <b>${COMMANDS.length}</b> command(s) issued this session, <b>${pend}</b> pending acknowledgement. Send a setpoint from <b>Operations → Controller command</b>, or push the whole sequence with <b>Commit to controllers</b> on the Schedule tab — the edge gateway writes each down and acks back.`;
+  } else if(/connect|integration|opc|modbus|plc|mqtt|scada|erp/.test(l)){
+    r=`You have ${connectors.filter(c=>c.status==='run').length}/${connectors.length} connectors healthy across ISA‑95 levels. Field protocols (Modbus, OPC‑UA, S7) arrive through the edge gateway; the MQTT‑over‑WebSocket connector can stream live into this app — open <b>Connectors → Connect live</b>.`;
+  } else {
+    r=`I'm Cyra, your operations copilot. I can read live KPIs: OEE is <b>${k.oee.toFixed(1)}%</b> with ${k.activeAlarms} active alarm${k.activeAlarms!==1?'s':''}. Ask me about OEE losses, maintenance priorities, anomalies, quality, or connectors. Wire me to Claude in <b>Configure</b> for open‑ended reasoning.`;
+  }
+  pushMsg(r,'bot');
+}
+async function askClaude(q){
+  try{
+    const res=await fetch(CFG.aiUrl,{method:'POST',headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({model:'claude-sonnet-4-6',max_tokens:600,
+        system:'You are Cyra, a manufacturing operations copilot embedded in a MOM/MES console. Be concise, specific and practical. Current plant state: '+kpiContext(),
+        messages:[{role:'user',content:q}]})});
+    const data=await res.json();
+    document.getElementById('typing')?.remove();
+    const text=(data.content||[]).filter(b=>b.type==='text').map(b=>b.text).join('\n')||'No response.';
+    pushMsg(text,'bot');
+  }catch(e){ document.getElementById('typing')?.remove(); pushMsg('Could not reach the Claude proxy. Falling back to built‑in:','bot'); botReply(q); }
+}
+
+/* ===========================================================
+   PLANNING & SCHEDULING (L4→L3) — finite Gantt over 48h
+   =========================================================== */
+const SCHED={horizon:48, now:2, t0:Date.now(), jobs:[], maint:[]};
+const GANTT={jobRects:[],dragging:false,Lg:92,top:26,padR:14,rowH:0,w:0,H:48,invX:t=>t};
+function roundRect(x,X,Y,W,H,r){x.beginPath();x.moveTo(X+r,Y);x.arcTo(X+W,Y,X+W,Y+H,r);x.arcTo(X+W,Y+H,X,Y+H,r);x.arcTo(X,Y+H,X,Y,r);x.arcTo(X,Y,X+W,Y,r);x.closePath();}
+function computeConflicts(){
+  state.units.forEach(u=>{
+    const js=SCHED.jobs.filter(j=>j.unit===u.id); js.forEach(j=>j._conflict=false);
+    for(let i=0;i<js.length;i++)for(let k=i+1;k<js.length;k++){
+      if(js[i].start<js[k].start+js[k].dur && js[k].start<js[i].start+js[i].dur){ js[i]._conflict=true; js[k]._conflict=true; } }
+    SCHED.maint.filter(m=>m.unit===u.id).forEach(m=>js.forEach(j=>{ if(j.start<m.start+m.dur && m.start<j.start+j.dur)j._conflict=true; }));
+  });
+}
+function ganttChart(){
+  const c=setupCanvas('cGantt'); if(!c)return; const {x,w,h}=c; computeConflicts();
+  const rows=state.units, Lg=92, top=26, padR=14, H=SCHED.horizon;
+  const rowH=(h-top)/Math.max(1,rows.length);
+  const X=t=>Lg+(w-Lg-padR)*(Math.max(0,Math.min(H,t))/H);
+  GANTT.Lg=Lg; GANTT.top=top; GANTT.padR=padR; GANTT.rowH=rowH; GANTT.w=w; GANTT.H=H;
+  GANTT.invX=px=>(px-Lg)/(w-Lg-padR)*H; GANTT.jobRects=[];
+  x.font='10px IBM Plex Mono';
+  for(let t=0;t<=H;t+=8){ const px=X(t);
+    x.strokeStyle=t%24===0?'rgba(255,255,255,.14)':'rgba(255,255,255,.05)';
+    x.beginPath();x.moveTo(px,top-4);x.lineTo(px,h);x.stroke();
+    x.fillStyle='#6E8A98';x.fillText('+'+t+'h',px+2,top-9); }
+  rows.forEach((u,i)=>{ const y=top+rowH*i;
+    x.strokeStyle='rgba(255,255,255,.05)';x.beginPath();x.moveTo(0,y);x.lineTo(w,y);x.stroke();
+    x.fillStyle='#9DB4C0';x.font='11px Inter';x.fillText(u.id,8,y+rowH/2+4);
+    SCHED.maint.filter(m=>m.unit===u.id).forEach(m=>{ const mx=X(m.start),mw=X(m.start+m.dur)-mx;
+      x.fillStyle='rgba(255,90,90,.14)';x.fillRect(mx,y+3,mw,rowH-6);
+      x.strokeStyle='rgba(255,90,90,.45)';x.lineWidth=1;
+      for(let hx=mx+4;hx<mx+mw;hx+=7){x.beginPath();x.moveTo(hx,y+3);x.lineTo(hx-7,y+rowH-3);x.stroke();}
+      if(mw>46){x.fillStyle='#FF5A5A';x.font='9px IBM Plex Mono';x.fillText('MAINT',mx+4,y+rowH/2+3);} });
+    SCHED.jobs.filter(j=>j.unit===u.id).forEach(j=>{ const jx=X(j.start),jw=Math.max(5,X(j.start+j.dur)-jx);
+      GANTT.jobRects.push({job:j,x0:jx,x1:jx+jw-2,y0:y+4,y1:y+rowH-4});
+      const col=j.status==='running'?'#2DE2A8':j.status==='done'?'#1B8C68':j.status==='late'?'#FF5A5A':'#37C9E8';
+      if(j.changeover){x.fillStyle='#F5A524';x.fillRect(jx-Math.min(6,X(j.changeover)-X(0))-1,y+5,4,rowH-10);}
+      roundRect(x,jx,y+4,jw-2,rowH-8,5);x.fillStyle=col;x.globalAlpha=j.status==='planned'?.5:.9;x.fill();x.globalAlpha=1;
+      if(jw>52){x.fillStyle=j.status==='planned'?'#cfeffb':'#04110d';x.font='600 10px Inter';x.fillText(j.product.slice(0,Math.floor(jw/7)),jx+6,y+rowH/2+3.5);}
+      x.fillStyle='rgba(255,255,255,.4)';x.fillRect(jx+jw-6,y+rowH/2-5,2.5,10); // resize grip
+      if(j._conflict){roundRect(x,jx,y+4,jw-2,rowH-8,5);x.strokeStyle='#FF5A5A';x.lineWidth=2;x.stroke();x.fillStyle='#FF5A5A';x.font='11px IBM Plex Mono';x.fillText('⚠',jx+3,y+13);} });
+  });
+  const nx=X(SCHED.now);x.strokeStyle='#8B7DFF';x.lineWidth=2;x.beginPath();x.moveTo(nx,top-4);x.lineTo(nx,h);x.stroke();
+  x.fillStyle='#8B7DFF';x.font='9px IBM Plex Mono';x.fillText('now',nx+3,h-4);
+}
+function renderUtil(){ const H=SCHED.horizon;
+  document.getElementById('utilBars').innerHTML=state.units.map(u=>{
+    const busy=SCHED.jobs.filter(j=>j.unit===u.id).reduce((a,j)=>a+Math.min(j.dur,H-Math.max(0,j.start)),0);
+    const pct=Math.min(100,Math.round(busy/H*100)); const col=pct>92?'var(--alarm)':pct>72?'var(--warn)':'var(--run)';
+    return `<div style="margin-bottom:9px"><div class="row" style="justify-content:space-between"><span style="font-size:12px">${u.id} <span style="color:var(--muted)">${u.name}</span></span><b class="mono" style="font-size:12px">${pct}%</b></div><div class="bar-mini" style="margin-top:4px"><i style="width:${pct}%;background:${col}"></i></div></div>`;
+  }).join(''); }
+function renderJobTbl(){
+  const order={running:0,late:1,planned:2,done:3};
+  const js=[...SCHED.jobs].sort((a,b)=>(order[a.status]-order[b.status])||a.start-b.start);
+  let t=`<tr><th>Job</th><th>WO</th><th>Work‑centre</th><th>Window</th><th>Qty</th><th>State</th></tr>`;
+  js.forEach(j=>{ t+=`<tr><td>${j.id}</td><td style="font-family:var(--body)">${j.wo}</td><td>${j.unit}</td>
+    <td>+${j.start.toFixed(0)}h → +${(j.start+j.dur).toFixed(0)}h</td><td>${j.qty?j.qty.toLocaleString():'—'}</td>
+    <td><span class="tag t-${j.status==='running'?'run':j.status==='done'?'run':j.status==='late'?'alarm':'idle'}">${j.status}</span></td></tr>`; });
+  document.getElementById('jobTbl').innerHTML=t;
+}
+function renderSchKpi(){ const H=SCHED.horizon;
+  const late=SCHED.jobs.filter(j=>j.status==='late').length;
+  const avg=Math.round(state.units.reduce((a,u)=>{const b=SCHED.jobs.filter(j=>j.unit===u.id).reduce((s,j)=>s+Math.min(j.dur,H),0);return a+Math.min(100,b/H*100);},0)/Math.max(1,state.units.length));
+  const k=(t,v,unit,cls,d)=>`<div class="card kpi"><h3>${t}</h3><div class="v">${v}<small>${unit||''}</small></div><div class="d ${cls||'flat'}">${d||''}</div></div>`;
+  document.getElementById('schKpi').innerHTML=
+    k('Scheduled jobs',SCHED.jobs.length,'','flat','48 h horizon')+
+    k('Avg utilization',avg,'%',avg>90?'down':'up',avg>90?'near capacity':'headroom available')+
+    k('Late jobs',late,'',late?'down':'up',late?'reschedule needed':'on time')+
+    k('Conflicts',SCHED.jobs.filter(j=>j._conflict).length,'',SCHED.jobs.some(j=>j._conflict)?'down':'up',SCHED.jobs.some(j=>j._conflict)?'overlap — resolve':'no overlaps');
+  document.getElementById('schStamp').textContent='updated '+new Date().toLocaleTimeString();
+}
+function renderSchedule(){ computeConflicts(); ganttChart(); renderUtil(); renderJobTbl(); renderSchKpi(); }
+function sequence(mode){
+  let totalCh=0, late=0;
+  state.units.forEach(u=>{
+    const jobs=SCHED.jobs.filter(j=>j.unit===u.id&&j.status!=='done');
+    const running=jobs.filter(j=>j.status==='running').sort((a,b)=>a.start-b.start);
+    let planned=jobs.filter(j=>j.status!=='running');
+    if(mode==='changeover'){
+      // group like products to cut setups; order groups by earliest due so we stay close to on-time
+      const g={}; planned.forEach(j=>{(g[j.product]=g[j.product]||[]).push(j);});
+      const order=Object.keys(g).sort((a,b)=>Math.min(...g[a].map(j=>j.due))-Math.min(...g[b].map(j=>j.due)));
+      planned=order.flatMap(p=>g[p].sort((a,b)=>a.due-b.due));
+    } else { planned.sort((a,b)=>a.due-b.due); } // EDD
+    let cursor=Math.max(SCHED.now,running.reduce((m,j)=>Math.max(m,j.start+j.dur),0)), prev=running.at(-1)?.product;
+    planned.forEach(j=>{ j.changeover=(prev&&prev!==j.product)?0.5:0; totalCh+=j.changeover; cursor+=j.changeover; j.start=cursor; cursor+=j.dur; prev=j.product;
+      j.status=(j.start+j.dur>j.due)?'late':'planned'; if(j.status==='late')late++; });
+  });
+  renderSchedule(); pushSheetAll('Schedule',SCHED.jobs);
+  toast((mode==='changeover'?'Grouped to minimise changeovers':'Sequenced by earliest due date')+` · ${totalCh.toFixed(1)} h setup · ${late} late`);
+}
+function autoSequence(){ sequence('edd'); }
+
+/* drag-to-reschedule on the Gantt (time = horizontal · work-centre = vertical · touch-ready) */
+function attachGantt(){
+  const c=document.getElementById('cGantt'); if(!c||c._wired)return; c._wired=true; c.style.touchAction='none';
+  let drag=null;
+  const at=e=>{const r=c.getBoundingClientRect();return{px:e.clientX-r.left,py:e.clientY-r.top};};
+  c.addEventListener('pointerdown',e=>{ const {px,py}=at(e);
+    const hit=GANTT.jobRects.find(j=>px>=j.x0&&px<=j.x1&&py>=j.y0&&py<=j.y1); if(!hit)return;
+    GANTT.dragging=true; drag={job:hit.job,grab:px-hit.x0,mode:Math.abs(px-hit.x1)<=9?'resize':'move'}; c.setPointerCapture(e.pointerId); c.style.cursor=drag.mode==='resize'?'ew-resize':'grabbing'; });
+  c.addEventListener('pointermove',e=>{ const {px,py}=at(e);
+    if(!drag){ const hv=GANTT.jobRects.find(j=>px>=j.x0&&px<=j.x1&&py>=j.y0&&py<=j.y1); c.style.cursor=hv?(Math.abs(px-hv.x1)<=9?'ew-resize':'grab'):'default'; return; }
+    if(drag.mode==='resize'){ let d=GANTT.invX(px)-drag.job.start; d=Math.max(0.5,Math.min(SCHED.horizon-drag.job.start,Math.round(d*2)/2)); drag.job.dur=d; }
+    else { let t=GANTT.invX(px-drag.grab); t=Math.max(0,Math.min(SCHED.horizon-drag.job.dur,Math.round(t*2)/2)); drag.job.start=t;
+      const i=Math.floor((py-GANTT.top)/GANTT.rowH); if(i>=0&&i<state.units.length) drag.job.unit=state.units[i].id; }
+    drag.job.status=(drag.job.start+drag.job.dur>drag.job.due)?'late':(drag.job.start<=SCHED.now?'running':'planned');
+    ganttChart(); });
+  const end=()=>{ if(drag){ pushSheet('Schedule',drag.job); renderSchedule();
+      toast((drag.mode==='resize'?'Resized ':'Rescheduled ')+drag.job.product+' → '+drag.job.unit+' (+'+drag.job.start.toFixed(1)+'h, '+drag.job.dur.toFixed(1)+'h)'+(drag.job._conflict?' ⚠ conflict':'')); }
+    drag=null; GANTT.dragging=false; c.style.cursor='default'; };
+  c.addEventListener('pointerup',end); c.addEventListener('pointercancel',end);
+}
+function addMaintWindow(){
+  const worst=state.units.map(u=>({u,...predictiveHealth(u)})).sort((a,b)=>a.health-b.health)[0];
+  const start=Math.min(SCHED.horizon-4, Math.max(...SCHED.jobs.filter(j=>j.unit===worst.u.id).map(j=>j.start+j.dur),SCHED.now)+1);
+  SCHED.maint.push({unit:worst.u.id,start,dur:4,reason:'PdM — bearing inspection'});
+  LOG.unshift({id:Date.now(),ts:new Date(),shift:currentShift(),author:'Planner',unit:worst.u.id,area:worst.u.area,category:'maintenance',severity:'warn',text:`Maintenance window scheduled (+${start.toFixed(0)}h, 4h) — predicted health ${worst.health}/100, RUL ${worst.rul} d.`,open:true});
+  renderSchedule(); toast('Maintenance window added on '+worst.u.id+' — logged for handover');
+}
+function newJob(){
+  const opts=state.units.map(u=>`<option value="${u.id}">${u.id} — ${u.name}</option>`).join('');
+  modal('Schedule a job',`
+    <div class="field"><label class="f">Work order / reference</label><input id="njWo" placeholder="WO‑4480"></div>
+    <div class="field"><label class="f">Product</label><input id="njP" placeholder="OPC Type I"></div>
+    <div class="field"><label class="f">Work‑centre</label><select id="njU">${opts}</select></div>
+    <div class="row"><div class="field" style="flex:1"><label class="f">Start (+h from now)</label><input id="njS" type="number" value="2"></div>
+      <div class="field" style="flex:1"><label class="f">Duration (h)</label><input id="njD" type="number" value="8"></div>
+      <div class="field" style="flex:1"><label class="f">Quantity</label><input id="njQ" type="number" value="1000"></div></div>`,
+    [{t:'Schedule',cls:'primary',fn:()=>{ const s=+val('njS')||0,d=+val('njD')||4;
+      SCHED.jobs.push({id:'J'+(SCHED.jobs.length+1),wo:val('njWo')||'—',product:val('njP')||'Job',unit:document.getElementById('njU').value,
+        start:s,dur:d,qty:+val('njQ')||0,status:s<=SCHED.now?'running':'planned',due:s+d+6,changeover:0});
+      pushSheet('Schedule',SCHED.jobs.at(-1)); renderSchedule(); closeModal(); toast('Job scheduled'); }}]);
+}
+
+/* ===========================================================
+   ELECTRONIC LOGBOOK (L3) — events + shift handover
+   =========================================================== */
+let LOG=[];
+let COMMANDS=[];
+const LOGCAT={ production:{c:'run',i:'▦',l:'Production'},downtime:{c:'warn',i:'■',l:'Downtime'},
+  maintenance:{c:'field',i:'⚙',l:'Maintenance'},quality:{c:'ai',i:'◆',l:'Quality'},
+  safety:{c:'alarm',i:'⚠',l:'Safety'},handover:{c:'idle',i:'⇄',l:'Handover'} };
+function currentShift(){const h=new Date().getHours();return h>=6&&h<14?'A':h>=14&&h<22?'B':'C';}
+function tint(v,p){return `color-mix(in srgb, var(--${v}) ${p}%, transparent)`;}
+function logTime(ts){return new Date(ts).toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'});}
+function renderLogbook(){
+  const sel=document.getElementById('logUnit');
+  if(sel && sel.options.length<=1) sel.innerHTML='<option value="">— area / plant —</option>'+state.units.map(u=>`<option value="${u.id}">${u.id} — ${u.name}</option>`).join('');
+  document.getElementById('logShift').textContent='Shift '+currentShift();
+  renderLogKpi(); renderHandover(); renderLogList();
+}
+function renderLogKpi(){
+  const today=LOG.filter(e=>new Date(e.ts).toDateString()===new Date().toDateString()).length;
+  const open=LOG.filter(e=>e.open).length, down=LOG.filter(e=>e.category==='downtime').length, safe=LOG.filter(e=>e.category==='safety').length;
+  const k=(t,v,d,cls)=>`<div class="card kpi"><h3>${t}</h3><div class="v">${v}</div><div class="d ${cls||'flat'}">${d||''}</div></div>`;
+  document.getElementById('logKpi').innerHTML=
+    k('Entries today',today,'this shift '+currentShift())+
+    k('Open items',open,open?'awaiting handover':'all closed',open?'down':'up')+
+    k('Downtime events',down,'logged')+
+    k('Safety notes',safe,'logged',safe?'flat':'up');
+}
+function renderHandover(){
+  const open=LOG.filter(e=>e.open);
+  document.getElementById('openCount').textContent=open.length+' open';
+  document.getElementById('handover').innerHTML= open.length? open.map(e=>{const m=LOGCAT[e.category];
+    return `<div class="conn" style="margin-bottom:7px"><div class="ic" style="background:${tint(m.c,16)};color:var(--${m.c});border:1px solid ${tint(m.c,40)}">${m.i}</div>
+      <div class="meta"><b>${e.unit||e.area} · ${m.l}</b><div>${e.shift} shift · ${e.author} · ${logTime(e.ts)}</div>
+        <div style="font-family:var(--body);color:var(--ink);margin-top:3px">${e.text}</div></div>
+      <button class="btn" style="padding:4px 9px;font-size:11px;align-self:flex-start" onclick="ackLog(${e.id})">Ack</button></div>`;
+    }).join('') : `<div class="fc" style="height:70px;color:var(--run)">✓ No open items — clean handover.</div>`;
+}
+function renderLogList(){
+  const fs=document.getElementById('logFShift').value, fc=document.getElementById('logFCat').value, q=document.getElementById('logSearch').value.toLowerCase();
+  const rows=LOG.filter(e=>(!fs||e.shift===fs)&&(!fc||e.category===fc)&&(!q||e.text.toLowerCase().includes(q)||(e.unit||'').toLowerCase().includes(q)));
+  document.getElementById('logList').innerHTML= rows.length? rows.map(e=>{const m=LOGCAT[e.category];
+    return `<div class="conn" style="margin-bottom:7px"><div class="ic" style="background:${tint(m.c,16)};color:var(--${m.c});border:1px solid ${tint(m.c,40)}">${m.i}</div>
+      <div class="meta"><b>${e.unit||e.area} · ${m.l}</b> ${e.severity!=='info'?`<span class="tag t-${e.severity==='alarm'?'alarm':'warn'}" style="font-size:10px">${e.severity}</span>`:''}
+        <div>${e.shift} shift · ${e.author} · ${logTime(e.ts)}</div>
+        <div style="font-family:var(--body);color:var(--ink);margin-top:3px">${e.text}</div></div>
+      ${e.open?'<span class="tag t-warn" style="align-self:flex-start">open</span>':'<span class="tag t-run" style="align-self:flex-start">closed</span>'}</div>`;
+    }).join('') : `<div class="fc" style="height:60px;color:var(--muted)">No entries match these filters.</div>`;
+}
+function addLogEntry(){
+  const text=val('logText'); if(!text){toast('Enter a note first');return;}
+  const unit=document.getElementById('logUnit').value, u=state.units.find(x=>x.id===unit);
+  const e={id:Date.now(),ts:new Date(),shift:currentShift(),author:val('logAuthor')||'Operator',unit,area:u?u.area:'Plant',
+    category:document.getElementById('logCat').value,severity:document.getElementById('logSev').value,text,open:document.getElementById('logOpen').checked};
+  LOG.unshift(e); document.getElementById('logText').value=''; document.getElementById('logOpen').checked=false;
+  pushSheet('Logbook',e); renderLogbook(); renderLevels(); toast('Logbook entry added');
+}
+function ackLog(id){ const e=LOG.find(x=>x.id===id); if(e){e.open=false; pushSheet('Logbook',e);} renderLogbook(); toast('Item acknowledged & closed'); }
+function generateHandover(){
+  const open=LOG.filter(e=>e.open);
+  const txt=`SHIFT HANDOVER — ${CFG.plant}\n${new Date().toLocaleString()} · outgoing Shift ${currentShift()}\n`+
+    `Plant OEE ${state.kpi.oee.toFixed(1)}% · ${state.kpi.activeAlarms} active alarm(s)\n`+
+    `\nOPEN ITEMS (${open.length}):\n`+(open.length?open.map((e,i)=>`${i+1}. [${LOGCAT[e.category].l}] ${e.unit||e.area} — ${e.text}`).join('\n'):'None — clean handover.');
+  modal('Shift handover summary',`<textarea rows="11" style="font-family:var(--mono);font-size:12px" id="hoText">${txt}</textarea>
+    <div class="sub" style="margin-top:8px">Copy into your shift report, or it posts to the Logbook sheet on acknowledge‑all.</div>`,
+    [{t:'Copy',cls:'',fn:()=>{navigator.clipboard&&navigator.clipboard.writeText(document.getElementById('hoText').value);toast('Handover copied');}},
+     {t:'Acknowledge all & close',cls:'primary',fn:()=>{LOG.forEach(e=>{if(e.open){e.open=false;pushSheet('Logbook',e);}});renderLogbook();renderLevels();closeModal();toast('All open items closed');}}]);
+}
+
+/* ---- Sheets push helpers (fire-and-forget; text/plain avoids CORS preflight) ---- */
+function pushSheet(sheet,row){ if(CFG.mode!=='sheets'||!CFG.sheetUrl)return;
+  try{ fetch(CFG.sheetUrl,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({action:'upsert',sheet,row})}); }catch(e){} }
+function pushSheetAll(sheet,rows){ rows.forEach(r=>pushSheet(sheet,r)); }
+
+/* ---- seed both modules ---- */
+function seedModules(){
+  const now=Date.now(); LOG.length=0;
+  [{dh:-0.4,shift:'B',author:'R. Dela Cruz',unit:'KILN-01',area:'Pyro',category:'maintenance',severity:'warn',text:'Kiln drive bearing temp trending up (88°C). Re‑greased; monitoring.',open:true},
+   {dh:-1.2,shift:'B',author:'M. Reyes',unit:'CMILL-01',area:'Grinding',category:'production',severity:'info',text:'Changeover to OPC Type I (WO‑4471) completed in 22 min.',open:false},
+   {dh:-2.1,shift:'B',author:'J. Santos',unit:'MILL-01',area:'Grinding',category:'downtime',severity:'warn',text:'Raw mill feed interruption 12 min — apron feeder jam cleared.',open:false},
+   {dh:-3,shift:'A',author:'A. Lim',unit:'KILN-01',area:'Pyro',category:'quality',severity:'warn',text:'Free lime 1.8% — above 1.5% target. Adjusting kiln feed rate.',open:true},
+   {dh:-4,shift:'A',author:'Safety officer',unit:'',area:'Dispatch',category:'safety',severity:'info',text:'Housekeeping near packing conveyor; minor spill cleared, no injury.',open:false},
+   {dh:-8,shift:'A',author:'Shift A lead',unit:'',area:'Plant',category:'handover',severity:'info',text:'Kiln stable. Watch cement mill #1 vibration. 2 trucks pending load.',open:true}
+  ].forEach((e,i)=>LOG.unshift(Object.assign({id:1000+i,ts:new Date(now+e.dh*3600000)},e)));
+  SCHED.jobs.length=0; SCHED.maint.length=0; SCHED.now=2; SCHED.t0=now;
+  const J=(wo,product,unit,start,dur,qty,status,due,ch)=>SCHED.jobs.push({id:'J'+(SCHED.jobs.length+1),wo,product,unit,start,dur,qty,status,due:due,changeover:ch||0});
+  J('—','Crush feed','CRSH-01',0,16,0,'running',18);
+  J('—','Raw meal','MILL-01',0,18,0,'running',20);
+  J('—','Clinker burn','KILN-01',0,44,0,'running',48);
+  J('—','Cooler run','CLR-01',0,40,0,'running',44);
+  J('WO‑4471','OPC Type I','CMILL-01',0,10,1200,'running',12);
+  J('WO‑4473','Pozzolan P','CMILL-01',10.5,14,1500,'planned',30,0.5);
+  J('WO‑4471','Pack OPC','PACK-01',10,4,1200,'planned',16);
+  J('WO‑4474','OPC Type I','PACK-01',16,9,1000,'late',20,0.5);
+  SCHED.maint.push({unit:'CMILL-01',start:24.5,dur:4,reason:'PdM — bearing inspection'});
+}
+
+/* ===========================================================
+   WRITE-BACK / COMMANDS (L3 -> L2 -> L1 via gateway + OPC-UA)
+   =========================================================== */
+function pushCommand(cmd){ if(CFG.mode!=='sheets'||!CFG.sheetUrl)return;
+  try{ fetch(CFG.sheetUrl,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({action:'command',command:cmd})}); }catch(e){} }
+function sendCommand(presetUnit,presetTag,presetVal,type,silent){
+  const unit=presetUnit||document.getElementById('cmdUnit').value;
+  const tag=presetTag||document.getElementById('cmdTag').value;
+  const value=presetVal!==undefined?presetVal:document.getElementById('cmdVal').value;
+  if(!unit){toast('Pick a work‑centre');return;}
+  const cmd={id:'C'+Date.now().toString().slice(-7),ts:new Date(),unit,tag,value,type:type||'setpoint',status:'pending'};
+  COMMANDS.unshift(cmd); pushCommand(cmd);
+  const u=state.units.find(x=>x.id===unit);
+  LOG.unshift({id:Date.now(),ts:new Date(),shift:currentShift(),author:'Console',unit,area:u?u.area:'Plant',category:'production',severity:'info',text:`Setpoint ${tag} = ${value} queued to controller on ${unit}.`,open:false});
+  if(u&&(tag==='load_sp'||tag==='speed_sp')){ const v=+value; if(!isNaN(v))u.base=Math.max(20,Math.min(100,v)); }
+  if(u&&tag==='mode'){ u.status=String(value).toLowerCase().startsWith('i')?'idle':'run'; }
+  setTimeout(()=>{ cmd.status='ack'; cmd.ackts=new Date(); if(CFG.mode==='sheets'&&CFG.sheetUrl){try{fetch(CFG.sheetUrl,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({action:'ack',id:cmd.id,status:'done'})});}catch(e){}} renderCmdLog(); }, 1600);
+  renderCmdLog(); if(!silent)toast('Setpoint queued → '+unit+' · '+tag+'='+value);
+}
+function renderCmdLog(){ const el=document.getElementById('cmdLog'); if(!el)return;
+  el.innerHTML=COMMANDS.slice(0,6).map(c=>`<div class="conn" style="margin-bottom:6px;padding:8px 11px">
+    <div class="ic" style="background:${tint('ai',16)};color:var(--ai);border:1px solid ${tint('ai',40)}">⬇</div>
+    <div class="meta"><b>${c.unit} · ${c.tag} = ${c.value}</b><div>${c.type} · sent ${logTime(c.ts)}${c.ackts?' · ack '+logTime(c.ackts):''}</div></div>
+    <span class="tag t-${c.status==='ack'?'run':'warn'}" style="align-self:flex-start">${c.status==='ack'?'acknowledged':'pending'}</span></div>`).join('')
+    || '<div class="sub">No commands sent yet — write a setpoint above, or commit the schedule.</div>';
+}
+function commitSchedule(){ let n=0;
+  state.units.forEach(u=>{ const next=SCHED.jobs.filter(j=>j.unit===u.id&&(j.status==='running'||j.status==='planned')).sort((a,b)=>a.start-b.start)[0];
+    if(next){ sendCommand(u.id,'job_start',next.id,'sequence',true); n++; } });
+  renderCmdLog(); toast('Committed '+n+' job‑start command(s) to controllers');
+}
+
+/* ===========================================================
+   UI plumbing
+   =========================================================== */
+function go(v){ document.querySelectorAll('.tab').forEach(t=>t.classList.toggle('active',t.dataset.v===v));
+  document.querySelectorAll('.view').forEach(s=>s.classList.toggle('active',s.id==='v-'+v));
+  if(v==='intel')renderIntel(); if(v==='ops')renderOps(); if(v==='connectors')renderConnectors(); if(v==='config')renderConfig();
+  if(v==='schedule')renderSchedule(); if(v==='logbook')renderLogbook();
+  if(v==='overview')renderOverviewCharts();
+  if(innerWidth<=820){document.getElementById('rail').classList.remove('open');}
+}
+document.getElementById('tabs').addEventListener('click',e=>{const b=e.target.closest('.tab');if(b)go(b.dataset.v);});
+function toggleRail(){document.getElementById('rail').classList.toggle('open');}
+function toggleCopilot(){document.getElementById('copilot').classList.toggle('open');}
+function toast(m){const t=document.getElementById('toast');t.textContent=m;t.classList.add('show');clearTimeout(t._t);t._t=setTimeout(()=>t.classList.remove('show'),2600);}
+function modal(title,body,btns){ document.getElementById('modalT').textContent=title; document.getElementById('modalB').innerHTML=body;
+  document.getElementById('modalF').innerHTML=''; (btns||[]).forEach(b=>{ const el=document.createElement('button'); el.className='btn '+(b.cls||''); el.textContent=b.t; el.onclick=b.fn; document.getElementById('modalF').appendChild(el); });
+  const cancel=document.createElement('button');cancel.className='btn';cancel.textContent='Cancel';cancel.onclick=closeModal;document.getElementById('modalF').appendChild(cancel);
+  document.getElementById('modalBg').classList.add('show'); }
+function closeModal(){document.getElementById('modalBg').classList.remove('show');}
+function val(id){return document.getElementById(id).value.trim();}
+
+function renderAll(){ renderLevels(); renderKPIs(); renderAssets(); renderOverviewCharts();
+  const active=document.querySelector('.tab.active').dataset.v; if(active!=='overview')go(active); }
+
+/* clock */
+setInterval(()=>{document.getElementById('clock').textContent=new Date().toLocaleTimeString('en-GB');},1000);
+
+/* boot */
+function boot(){
+  initSim(); seedModules(); renderQuick();
+  pushMsg(`Hi Ray — I'm <b>Cyra</b>, your operations copilot for <b>${CFG.plant}</b>. I'm watching live OEE, alarms, anomalies and asset health. Ask me anything, or tap a suggestion below.`,'bot');
+  renderAll(); renderConfig(); attachGantt();
+  // live refresh loop
+  setInterval(()=>{ tickSim(); renderLevels(); renderKPIs();
+    const a=document.querySelector('.tab.active').dataset.v;
+    if(a==='overview'){renderAssets();renderOverviewCharts();}
+    if(a==='ops')renderOps(); if(a==='intel')renderIntel();
+    if(a==='schedule'&&!GANTT.dragging){ SCHED.now=2+(Date.now()-SCHED.t0)/3600000; SCHED.jobs.forEach(j=>{ if(j.status==='running'&&j.start+j.dur<SCHED.now)j.status='done'; }); renderSchedule(); }
+  }, 3500);
+}
+boot();
+</script>
+</body>
+</html>
